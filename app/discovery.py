@@ -227,6 +227,7 @@ def get_paused_office_sets() -> tuple[set[int], set[str], set[str], dict[int, st
                     SELECT id, COALESCE(name, '') AS name, LOWER(COALESCE(primary_domain, '')) AS primary_domain
                     FROM office_accounts
                     WHERE COALESCE(is_paused, FALSE) = TRUE
+                      AND COALESCE(pause_scope, 'all') <> 'drops_only' 
                     """
                 )
                 paused_rows = cur.fetchall() or []
@@ -486,7 +487,7 @@ def count_paused_office_routes(server_id: int | None = None) -> dict[str, Any]:
                            ARRAY_REMOVE(ARRAY_AGG(DISTINCT o.name), NULL)
                     FROM server_vmtas v
                     LEFT JOIN office_domains od ON LOWER(od.domain) = LOWER(COALESCE(v.domain, ''))
-                    LEFT JOIN office_accounts o ON o.id = od.account_id AND COALESCE(o.is_paused, FALSE) = TRUE
+                    LEFT JOIN office_accounts o ON o.id = od.account_id AND COALESCE(o.is_paused, FALSE) = TRUE AND COALESCE(o.pause_scope, 'all') <> 'drops_only'
                     WHERE {' AND '.join(where)}
                     """,
                     params,
@@ -594,13 +595,24 @@ def list_office_accounts(include_secrets: bool = False, force_refresh: bool = Fa
             try:
                 with get_source_conn() as conn:
                     with conn.cursor() as cur:
-                        cur.execute("SELECT id, COALESCE(is_paused, FALSE), paused_at FROM office_accounts")
-                        live_map = {int(r[0]): (bool(r[1]), r[2]) for r in (cur.fetchall() or [])}
+                        cur.execute(
+                            """
+                            SELECT id,
+                                   (COALESCE(is_paused, FALSE) AND COALESCE(pause_scope, 'all') <> 'drops_only'),
+                                   paused_at,
+                                   (COALESCE(is_paused, FALSE) AND COALESCE(pause_scope, 'all') = 'drops_only'),
+                                   auto_resume_at
+                            FROM office_accounts
+                            """
+                        )
+                        live_map = {int(r[0]): (bool(r[1]), r[2], bool(r[3]), r[4]) for r in (cur.fetchall() or [])}
                 for r in cached:
                     aid = int(r.get("id") or 0)
                     if aid in live_map:
                         r["is_paused"] = live_map[aid][0]
                         r["paused_at"] = live_map[aid][1].isoformat() if hasattr(live_map[aid][1], "isoformat") else live_map[aid][1]
+                        r["drops_paused"] = live_map[aid][2]
+                        r["auto_resume_at"] = live_map[aid][3].isoformat() if hasattr(live_map[aid][3], "isoformat") else live_map[aid][3]
             except Exception:
                 pass
             return cached
@@ -613,8 +625,10 @@ def list_office_accounts(include_secrets: bool = False, force_refresh: bool = Fa
                        a.last_checked_at, a.users_count, a.domains_count,
                        a.licenses_total, a.licenses_used, a.licenses_json,
                        a.notes, a.created_at,
-                       COALESCE(a.is_paused, FALSE) AS is_paused,
+                       (COALESCE(a.is_paused, FALSE) AND COALESCE(a.pause_scope, 'all') <> 'drops_only') AS is_paused,
+                       (COALESCE(a.is_paused, FALSE) AND COALESCE(a.pause_scope, 'all') = 'drops_only') AS drops_paused,
                        a.paused_at,
+                       a.auto_resume_at,
                        COALESCE(a.account_label, '') AS account_label,
                        (SELECT COUNT(*) FROM office_domains d WHERE d.account_id = a.id) AS db_domains_count,
                        (SELECT COUNT(*) FROM office_domains d WHERE d.account_id = a.id AND d.is_verified = TRUE) AS verified_domains_count,
@@ -642,8 +656,10 @@ def get_office_account(account_id: int, include_secrets: bool = False) -> dict[s
                        last_checked_at, users_count, domains_count,
                        licenses_total, licenses_used, licenses_json,
                        notes, created_at,
-                       COALESCE(is_paused, FALSE) AS is_paused,
+                       (COALESCE(is_paused, FALSE) AND COALESCE(pause_scope, 'all') <> 'drops_only') AS is_paused,
+                       (COALESCE(is_paused, FALSE) AND COALESCE(pause_scope, 'all') = 'drops_only') AS drops_paused,
                        paused_at,
+                       auto_resume_at,
                        COALESCE(account_label, '') AS account_label
                 FROM office_accounts
                 WHERE id = %s
@@ -668,7 +684,7 @@ def is_office_account_paused(account_id: int) -> tuple[bool, str]:
         with get_source_conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT name, COALESCE(is_paused, FALSE) FROM office_accounts WHERE id = %s",
+                    "SELECT name, (COALESCE(is_paused, FALSE) AND COALESCE(pause_scope, 'all') <> 'drops_only') FROM office_accounts WHERE id = %s",
                     (aid,),
                 )
                 row = cur.fetchone()
@@ -731,7 +747,7 @@ def list_all_office_domains(
     if verified_only:
         where.append("d.is_verified = TRUE")
     if exclude_paused:
-        where.append("COALESCE(a.is_paused, FALSE) = FALSE")
+        where.append("NOT (COALESCE(a.is_paused, FALSE) = TRUE AND COALESCE(a.pause_scope, 'all') <> 'drops_only')")
     clause = ("WHERE " + " AND ".join(where)) if where else ""
     with get_source_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -1132,7 +1148,8 @@ def get_office_outbound_radar() -> list[dict[str, Any]]:
                 cur.execute(
                     """
                     SELECT id, name, primary_domain,
-                           COALESCE(is_paused, FALSE) AS is_paused,
+                           (COALESCE(is_paused, FALSE) AND COALESCE(pause_scope, 'all') <> 'drops_only') AS is_paused,
+                           (COALESCE(is_paused, FALSE) AND COALESCE(pause_scope, 'all') = 'drops_only') AS drops_paused,
                            COALESCE(live_outbound_mode, '') AS live_outbound_mode,
                            COALESCE(live_outbound_smarthosts, '[]'::jsonb) AS live_outbound_smarthosts,
                            live_outbound_checked_at
