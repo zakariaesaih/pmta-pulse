@@ -2261,3 +2261,42 @@ tbody tr:hover { background: rgba(59, 130, 246, 0.06); }
 @media (max-width: 720px) {
   .pulse-cmd-lbl, .pulse-cmd-trigger .pulse-kbd { display: none; }
 }
+
+
+/* Body Studio v2 Unified Launcher Bar */
+.pt-bs2-bar-wrap { padding: 4px 0; }
+.pt-bs2-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; }
+.pt-bs2-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.pt-bs2-btn:hover { border-color: var(--primary, #38bdf8); background: var(--surface-2, rgba(148,163,184,.12)); }
+.pt-bs2-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.pt-bs2-btn.primary:hover { filter: brightness(1.08); }
+.pt-bs2-dd { position: relative; display: inline-flex; }
+.pt-bs2-menu {
+  display: none; position: absolute; top: calc(100% + 5px); left: 0; min-width: 230px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 5px; z-index: 999; box-shadow: 0 14px 36px rgba(2, 6, 23, 0.42);
+}
+.pt-bs2-menu-right { left: auto; right: 0; }
+.pt-bs2-menu.open { display: flex; flex-direction: column; gap: 2px; }
+.pt-bs2-menu-hdr {
+  padding: 5px 8px 3px; font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);
+}
+.pt-bs2-mitem {
+  width: 100%; display: flex; align-items: center; gap: 6px;
+  padding: 6px 9px; border-radius: 7px; border: none; background: transparent;
+  color: var(--text); font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; font-family: inherit;
+}
+.pt-bs2-mitem:hover { background: rgba(56, 189, 248, 0.14); color: var(--primary, #38bdf8); }
+.pt-bs2-lint {
+  margin-left: auto; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
+  cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.pt-bs2-lint.ok { background: rgba(16, 185, 129, 0.14); color: #10b981; border-color: rgba(16, 185, 129, 0.35); }
+.pt-bs2-lint.warn { background: rgba(245, 158, 11, 0.14); color: #f59e0b; border-color: rgba(245, 158, 11, 0.35); }

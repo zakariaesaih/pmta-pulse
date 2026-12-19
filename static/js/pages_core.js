@@ -669,25 +669,36 @@ const PagesCore = {
                 </div>
               </div>
 
-              <div class="pt-bs-toolbar" style="margin:0;">
-                <div class="pt-bs-toolbar-group">
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-tracking-tpl">&#127912; Template</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-preview">&#128187; Preview</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-source">&#128196; Source</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-links">&#128279; Links</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-html2img">&#128444; HTML &rarr; Img</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-css-inliner">&#129513; CSS Inliner</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-hex-encoder">&#128272; Hex</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-img-remover">&#128683; Remove Img</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-img2html" title="AI Image → HTML — convert image into clean HTML text">&#128444; Img &rarr; HTML</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-translate" title="AI Auto-Detect &amp; Translate creative to any language">&#127760; Translate</button>
-                  <button type="button" class="pt-bs-tool-btn" id="pt-body-pipeline" style="font-weight:700;">&#128640; Pipeline + Linter</button>
-                  <button type="button" class="pt-bs-tool-btn ai-btn" id="pt-body-ai-audit">&#129302; AI Audit</button>
-                </div>
-                <div class="pt-bs-toolbar-group">
-                  <button type="button" class="pt-conv-undo hidden" id="pt-convert-creative-undo">&#8617; Undo</button>
-                  <button type="button" class="pt-conv-pill" id="pt-convert-creative-btn">&#9889; Convert Links &amp; Images</button>
-                  <button type="button" class="etm-trigger-pill" id="pt-body-email-tools">&#10024; Email Tools</button>
+              <div class="pt-bs-toolbar pt-bs2-bar-wrap" style="margin:0;">
+                <div class="pt-bs2-bar">
+                  <button type="button" class="pt-bs2-btn primary" id="pt-body-open-studio" title="Open Unified Body Studio v2 (Inliner, Hex, Img Strip, AI Vision, Translate, Presets &amp; Find/Replace)">&#10024; Body Studio</button>
+                  <div class="pt-bs2-dd">
+                    <button type="button" class="pt-bs2-btn" id="pt-body-preset-btn" title="1-Click Saved Pipeline Presets">&#128640; Presets &#9662;</button>
+                    <div class="pt-bs2-menu" id="pt-body-preset-menu"></div>
+                  </div>
+                  <button type="button" class="pt-bs2-btn" id="pt-body-preview" title="Preview body in browser (Desktop / Mobile)">&#128065; Preview</button>
+                  <button type="button" class="etm-trigger-pill" id="pt-body-email-tools" title="Open Email Tools (Subject Converter, Tag Injector, Homoglyph Mixer &amp; AI Rephrase)">&#10024; Email Tools</button>
+                  <button type="button" class="pt-conv-pill" id="pt-convert-creative-btn" title="1-click: replace affiliate click &amp; unsub links with https://[redirect]/[url] &amp; https://[redirect]/[unsub], and upload &amp; sync all creative images to your server">&#9889; Convert Links &amp; Images</button>
+                  <button type="button" class="pt-conv-undo hidden" id="pt-convert-creative-undo" title="Restore body HTML before last conversion">&#8617; Undo</button>
+                  <button type="button" class="pt-bs2-btn ai-btn" id="pt-body-ai-audit" title="AI Agent Copilot — Audit &amp; optimize Subject, From, Headers &amp; Body">&#129302; AI Audit</button>
+                  <div class="pt-bs2-dd">
+                    <button type="button" class="pt-bs2-btn" id="pt-body-more-btn" title="All Body Tools (Template, Source, Links, HTML→Img &amp; direct studio tabs)">&#8943; Tools &#9662;</button>
+                    <div class="pt-bs2-menu pt-bs2-menu-right" id="pt-body-more-menu">
+                      <div class="pt-bs2-menu-hdr">Creative &amp; Links</div>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-tracking-tpl">&#127912; Load Tracking Template</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-source">&#128196; View HTML Source</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-links">&#128279; Generate Tracking Links</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-html2img">&#128248; HTML &rarr; Hosted Image</button>
+                      <div class="pt-bs2-menu-hdr">Direct Studio Tabs</div>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-css-inliner">&#129513; CSS Inliner</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-hex-encoder">&#128272; Hex Encoder</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-img-remover">&#128683; Image Remover</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-img2html">&#128444; AI Image &rarr; HTML</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-translate">&#127760; AI Translate</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-pipeline">&#128640; Full Pipeline + Linter</button>
+                    </div>
+                  </div>
+                  <button type="button" class="pt-bs2-lint" id="pt-body-lint-pill" title="Click to open Body Studio Linter &amp; 1-click auto-fixer">Ready</button>
                 </div>
               </div>
 
@@ -1270,28 +1281,38 @@ const PagesCore = {
           </div>
 
           <div class="form-group" style="margin-bottom:0;">
-            <div class="pt-bs-toolbar">
-              <div class="pt-bs-toolbar-group">
-                <span style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-right:2px;">Body Studio:</span>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-tracking-tpl" title="Load tracking test template (click / open / unsub)">&#127912; Template</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-preview" title="Preview body in browser (Desktop / Mobile)">&#128187; Preview</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-source" title="View &amp; edit raw HTML source">&#128196; Source</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-links" title="Generate tracking links for selected Offer &amp; Link Type">&#128279; Links</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-html2img" title="Convert HTML creative to image (App Server or Cloud Storage Account)">&#128444; HTML &rarr; Image</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-css-inliner" title="CSS Inliner — inline &lt;style&gt; rules into HTML elements">&#129513; CSS Inliner</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-hex-encoder" title="Hex Encoder — encode visible HTML text to &amp;#xHEX; entities">&#128272; Hex Encoder</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-img-remover" title="Image Remover — remove all images except https://[redirect]/[open] tracking pixel">&#128683; Remove Images</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-img2html" title="AI Image → HTML — convert an uploaded, pasted, or creative image into clean HTML text">&#128444; Img &rarr; HTML</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-translate" title="AI Translate — auto-detect creative language and translate into any language">&#127760; Translate</button>
-                <button type="button" class="pt-bs-tool-btn" id="pt-body-pipeline" title="1-Click Pipeline (Strip Images → Inline CSS → Hex Encode) + Real-Time Tag &amp; Link Linter" style="font-weight:700;">&#128640; Pipeline + Linter</button>
-                <button type="button" class="pt-bs-tool-btn ai-btn" id="pt-body-ai-audit" title="AI Agent Copilot — Audit &amp; optimize Subject, From, Headers &amp; Body">&#129302; AI Audit</button>
+            <div class="pt-bs-toolbar pt-bs2-bar-wrap" style="margin:0;">
+                <div class="pt-bs2-bar">
+                  <button type="button" class="pt-bs2-btn primary" id="pt-body-open-studio" title="Open Unified Body Studio v2 (Inliner, Hex, Img Strip, AI Vision, Translate, Presets &amp; Find/Replace)">&#10024; Body Studio</button>
+                  <div class="pt-bs2-dd">
+                    <button type="button" class="pt-bs2-btn" id="pt-body-preset-btn" title="1-Click Saved Pipeline Presets">&#128640; Presets &#9662;</button>
+                    <div class="pt-bs2-menu" id="pt-body-preset-menu"></div>
+                  </div>
+                  <button type="button" class="pt-bs2-btn" id="pt-body-preview" title="Preview body in browser (Desktop / Mobile)">&#128065; Preview</button>
+                  <button type="button" class="etm-trigger-pill" id="pt-body-email-tools" title="Open Email Tools (Subject Converter, Tag Injector, Homoglyph Mixer &amp; AI Rephrase)">&#10024; Email Tools</button>
+                  <button type="button" class="pt-conv-pill" id="pt-convert-creative-btn" title="1-click: replace affiliate click &amp; unsub links with https://[redirect]/[url] &amp; https://[redirect]/[unsub], and upload &amp; sync all creative images to your server">&#9889; Convert Links &amp; Images</button>
+                  <button type="button" class="pt-conv-undo hidden" id="pt-convert-creative-undo" title="Restore body HTML before last conversion">&#8617; Undo</button>
+                  <button type="button" class="pt-bs2-btn ai-btn" id="pt-body-ai-audit" title="AI Agent Copilot — Audit &amp; optimize Subject, From, Headers &amp; Body">&#129302; AI Audit</button>
+                  <div class="pt-bs2-dd">
+                    <button type="button" class="pt-bs2-btn" id="pt-body-more-btn" title="All Body Tools (Template, Source, Links, HTML→Img &amp; direct studio tabs)">&#8943; Tools &#9662;</button>
+                    <div class="pt-bs2-menu pt-bs2-menu-right" id="pt-body-more-menu">
+                      <div class="pt-bs2-menu-hdr">Creative &amp; Links</div>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-tracking-tpl">&#127912; Load Tracking Template</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-source">&#128196; View HTML Source</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-links">&#128279; Generate Tracking Links</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-html2img">&#128248; HTML &rarr; Hosted Image</button>
+                      <div class="pt-bs2-menu-hdr">Direct Studio Tabs</div>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-css-inliner">&#129513; CSS Inliner</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-hex-encoder">&#128272; Hex Encoder</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-img-remover">&#128683; Image Remover</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-img2html">&#128444; AI Image &rarr; HTML</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-translate">&#127760; AI Translate</button>
+                      <button type="button" class="pt-bs2-mitem" id="pt-body-pipeline">&#128640; Full Pipeline + Linter</button>
+                    </div>
+                  </div>
+                  <button type="button" class="pt-bs2-lint" id="pt-body-lint-pill" title="Click to open Body Studio Linter &amp; 1-click auto-fixer">Ready</button>
+                </div>
               </div>
-              <div class="pt-bs-toolbar-group">
-                <button type="button" class="pt-conv-undo hidden" id="pt-convert-creative-undo" title="Restore body HTML before last conversion">&#8617; Undo</button>
-                <button type="button" class="pt-conv-pill" id="pt-convert-creative-btn" title="1-click: replace affiliate click &amp; unsub links with https://[redirect]/[url] &amp; https://[redirect]/[unsub], and upload &amp; sync all creative images to your server">&#9889; Convert Links &amp; Images</button>
-                <button type="button" class="etm-trigger-pill" id="pt-body-email-tools" title="Open Email Tools (Subject Converter, Tag Injector, Homoglyph Mixer &amp; AI Rephraser)">&#10024; Email Tools</button>
-              </div>
-            </div>
             <div class="tag-bar">
               <span class="tag-bar-label">Body Tags:</span>
               ${QUICK_BODY_TAGS.map((t) => `<button type="button" class="tag-chip pt-body-tag" data-tag="${esc(t)}">${esc(t)}</button>`).join("")}
@@ -1816,6 +1837,12 @@ const PagesCore = {
       window.BodyTransformStudio.open({
         tab,
         undoKey: "pt-body-transform",
+        tools: {
+          emailTools: () => document.getElementById("pt-body-email-tools")?.click(),
+          template: () => document.getElementById("pt-body-tracking-tpl")?.click(),
+          links: () => document.getElementById("pt-body-links")?.click(),
+          html2img: () => document.getElementById("pt-body-html2img")?.click(),
+        },
         getHtml: () => document.getElementById("pt-body")?.value || "",
         onApply: (val) => {
           const el = document.getElementById("pt-body");
@@ -1831,6 +1858,66 @@ const PagesCore = {
     document.getElementById("pt-body-img-remover")?.addEventListener("click", () => openPtBodyTransform("images"));
     document.getElementById("pt-body-img2html")?.addEventListener("click", () => openPtBodyTransform("img2html"));
     document.getElementById("pt-body-translate")?.addEventListener("click", () => openPtBodyTransform("translate"));
+    document.getElementById("pt-body-open-studio")?.addEventListener("click", () => openPtBodyTransform("inliner"));
+    document.getElementById("pt-body-lint-pill")?.addEventListener("click", () => openPtBodyTransform("inliner"));
+    (() => {
+      const pBtn = document.getElementById("pt-body-preset-btn");
+      const pMenu = document.getElementById("pt-body-preset-menu");
+      const mBtn = document.getElementById("pt-body-more-btn");
+      const mMenu = document.getElementById("pt-body-more-menu");
+      const closeMenus = () => { pMenu?.classList.remove("open"); mMenu?.classList.remove("open"); };
+      const renderPresets = () => {
+        if (!pMenu) return;
+        const list = window.BodyTransformStudio?.getSavedPresets ? window.BodyTransformStudio.getSavedPresets() : [];
+        pMenu.innerHTML = '<div class="pt-bs2-menu-hdr">1-Click Pipeline Presets</div>' + list.map((pr) =>
+          `<button type="button" class="pt-bs2-mitem" data-pt-preset="${esc(pr.key)}">⭐ ${esc(pr.name)}</button>`
+        ).join("") + '<div class="pt-bs2-menu-hdr">Customize</div><button type="button" class="pt-bs2-mitem" data-pt-preset="__open__">✨ Open Body Studio…</button>';
+        pMenu.querySelectorAll("[data-pt-preset]").forEach((b) => {
+          b.addEventListener("click", () => {
+            closeMenus();
+            const k = b.dataset.ptPreset;
+            if (k === "__open__") { openPtBodyTransform("inliner"); return; }
+            window.BodyTransformStudio?.runPreset(k, {
+              undoKey: "pt-body-transform",
+              getHtml: () => document.getElementById("pt-body")?.value || "",
+              onApply: (val) => {
+                const ta = document.getElementById("pt-body");
+                if (ta) { ta.value = val; ta.dispatchEvent(new Event("input", { bubbles: true })); }
+              },
+            });
+          });
+        });
+      };
+      pBtn?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        mMenu?.classList.remove("open");
+        renderPresets();
+        pMenu?.classList.toggle("open");
+      });
+      mBtn?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        pMenu?.classList.remove("open");
+        mMenu?.classList.toggle("open");
+      });
+      mMenu?.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => closeMenus()));
+      if (!window._ptBs2DocBound) {
+        window._ptBs2DocBound = true;
+        document.addEventListener("click", () => {
+          document.querySelectorAll(".pt-bs2-menu.open").forEach((x) => x.classList.remove("open"));
+        });
+      }
+      const refreshOuterLint = () => {
+        const pill = document.getElementById("pt-body-lint-pill");
+        const ta = document.getElementById("pt-body");
+        if (!pill || !ta || !window.BodyTransformStudio?.lintSummary) return;
+        const s = window.BodyTransformStudio.lintSummary(ta.value || "");
+        if (s.empty) { pill.textContent = "Empty"; pill.className = "pt-bs2-lint"; return; }
+        if (s.issues === 0) { pill.textContent = `✓ Clean (${s.kb.toFixed(1)} KB)`; pill.className = "pt-bs2-lint ok"; }
+        else { pill.textContent = `⚠ ${s.issues} tip${s.issues > 1 ? "s" : ""}`; pill.className = "pt-bs2-lint warn"; }
+      };
+      document.getElementById("pt-body")?.addEventListener("input", refreshOuterLint);
+      setTimeout(refreshOuterLint, 200);
+    })();
     document.getElementById("pt-body-pipeline")?.addEventListener("click", () => {
       if (!window.BodyTransformStudio) return toast("Body Studio is loading — refresh the page.", "err");
       window.BodyTransformStudio.open({

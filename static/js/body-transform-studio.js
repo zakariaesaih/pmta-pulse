@@ -939,6 +939,44 @@
 .bts-score-pill.low{background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.5)}
 .bts-logo-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 9px;border-radius:8px;background:#0f172a;border:1px dashed #334155}
 .bts-logo-row[hidden]{display:none !important}
+
+        /* BTS v2 Upgrades */
+        .bts-hd { padding: 10px 16px !important; gap: 8px !important; }
+        .bts-sub { display: none !important; }
+        .bts-title { font-size: 14.5px !important; }
+        .bts-v2-strip {
+          display: flex; align-items: center; justify-content: space-between;
+          gap: 8px; flex-wrap: wrap;
+          padding: 6px 14px; border-bottom: 1px solid rgba(148,163,184,0.22);
+          background: rgba(15, 23, 42, 0.28);
+        }
+        [data-theme="light"] .bts-v2-strip { background: #f8fafc; }
+        .bts-v2-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .bts-preset-sel {
+          padding: 4px 8px; border-radius: 7px; font-size: 12px; font-weight: 600;
+          border: 1px solid rgba(148,163,184,0.35); background: rgba(15,23,42,0.55); color: inherit;
+        }
+        [data-theme="light"] .bts-preset-sel { background: #ffffff; color: #0f172a; border-color: #cbd5e1; }
+        .bts-find-bar {
+          display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+          padding: 6px 12px; border-bottom: 1px solid rgba(148,163,184,0.22);
+          background: rgba(15,23,42,0.35); font-size: 12px;
+        }
+        [data-theme="light"] .bts-find-bar { background: #f1f5f9; }
+        .bts-find-bar[hidden] { display: none !important; }
+        .bts-find-inp {
+          padding: 4px 8px; border-radius: 6px; font-size: 12px; width: 165px;
+          border: 1px solid rgba(148,163,184,0.35); background: rgba(15,23,42,0.65); color: inherit;
+        }
+        [data-theme="light"] .bts-find-inp { background: #ffffff; color: #0f172a; border-color: #cbd5e1; }
+        .bts-chip.is-fix { cursor: pointer; transition: transform 0.12s, filter 0.12s; }
+        .bts-chip.is-fix:hover { transform: translateY(-1px); filter: brightness(1.12); }
+        .bts-iframe.is-dark-mail { filter: invert(0.9) hue-rotate(180deg); }
+        .bts-comp-btn {
+          padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+          border: 1px solid rgba(148,163,184,0.32); background: transparent; color: inherit; cursor: pointer;
+        }
+        .bts-comp-btn:hover { border-color: #3b82f6; background: rgba(59,130,246,0.14); }
 `;
     document.head.appendChild(st);
   }
@@ -1109,25 +1147,128 @@
   }
 
   function lintBodyHtml(rawHtml) {
-    const html = String(rawHtml || '');
-    if (!html.trim()) return [];
+    const s = lintSummary(rawHtml);
+    if (s.empty) return [];
     const badges = [];
+    badges.push(s.hasOpen
+      ? '<span class="bts-chip ok">✓ [open]</span>'
+      : '<button type="button" class="bts-chip warn is-fix" data-bts-fix="open" title="Click to append [redirect]/[open] pixel">⚠ No [open] · +Add</button>');
+    badges.push(s.hasUrl
+      ? '<span class="bts-chip ok">✓ [url] CTA</span>'
+      : '<span class="bts-chip warn">⚠ No [url]</span>');
+    badges.push(s.hasUnsub
+      ? '<span class="bts-chip ok">✓ [unsub]</span>'
+      : '<button type="button" class="bts-chip warn is-fix" data-bts-fix="unsub" title="Click to add [redirect]/[unsub] footer link">⚠ No [unsub] · +Add</button>');
+    badges.push(s.nonTrackingImgs === 0
+      ? '<span class="bts-chip ok">✓ 0 promo &lt;img&gt;</span>'
+      : `<button type="button" class="bts-chip warn is-fix" data-bts-fix="imgs" title="Click to strip promo images (keeps [open] pixel)">⚠ ${s.nonTrackingImgs} promo &lt;img&gt; · Strip</button>`);
+    if (s.hasStyle) {
+      badges.push('<button type="button" class="bts-chip warn is-fix" data-bts-fix="inline" title="Click to inline all &lt;style&gt; rules">⚠ &lt;style&gt; · Inline</button>');
+    }
+    if (s.rawExternal > 0) {
+      badges.push(`<button type="button" class="bts-chip warn is-fix" data-bts-fix="links" title="Click to replace raw external links with https://[redirect]/[url]">⚠ ${s.rawExternal} raw link(s) · Wrap</button>`);
+    }
+    if (s.spamHits.length > 0) {
+      badges.push(`<button type="button" class="bts-chip err is-fix" data-bts-fix="spam" style="background:rgba(220,38,38,0.14);color:#ef4444;border-color:rgba(220,38,38,0.35);" title="Click to clean detected spam triggers">🛡️ Spam (${s.spamHits.slice(0, 3).join(', ')}) · Clean</button>`);
+    } else {
+      badges.push('<span class="bts-chip ok">🛡️ 0 spam triggers</span>');
+    }
+    if (s.kb > 100) {
+      badges.push(`<span class="bts-chip warn">⚠ ${s.kb.toFixed(1)} KB (&gt;102 KB Gmail clip)</span>`);
+    }
+    if (s.hasScript) {
+      badges.push('<button type="button" class="bts-chip err is-fix" data-bts-fix="script" style="background:rgba(220,38,38,0.14);color:#ef4444;border-color:rgba(220,38,38,0.35);" title="Click to strip &lt;script&gt; tags">✕ &lt;script&gt; · Strip</button>');
+    }
+    return badges;
+  }
+
+  /* ── BTS v2: Offline Spam Scanner, Clickable Auto-Fixers, Presets & Prefs ── */
+  const BTS_LS_PRESETS = 'aura_bts_presets_v2';
+  const BTS_LS_PREFS = 'aura_bts_prefs_v2';
+
+  const BTS_BUILTIN_PRESETS = [
+    { key: 'telia', name: 'Telia Clean Text (Strip Img → Inline → Clean Spam)', steps: { stripImg: true, inlineCss: true, cleanSpam: true, hexEncode: false } },
+    { key: 'gmx', name: 'GMX Full Pipeline (Strip Img → Inline → Clean Spam → Hex)', steps: { stripImg: true, inlineCss: true, cleanSpam: true, hexEncode: true } },
+    { key: 'minimal', name: 'Gmail Safe Minimal (Strip Img → Inline CSS)', steps: { stripImg: true, inlineCss: true, cleanSpam: false, hexEncode: false } },
+    { key: 'inline_hex', name: 'Inline CSS → Hex Encode', steps: { stripImg: false, inlineCss: true, cleanSpam: false, hexEncode: true } },
+  ];
+
+  const BTS_SPAM_RULES = [
+    { re: /\b100%\s*free\b/gi, label: '100% FREE', fix: 'complimentary' },
+    { re: /\bact\s*now\b/gi, label: 'ACT NOW', fix: 'Get started' },
+    { re: /\burgent!*/gi, label: 'URGENT', fix: 'Time-sensitive' },
+    { re: /\bclick\s*here\b/gi, label: 'CLICK HERE', fix: 'View details' },
+    { re: /\bfree\s+money\b/gi, label: 'FREE MONEY', fix: 'bonus value' },
+    { re: /\bguaranteed\s+winner\b/gi, label: 'GUARANTEED WINNER', fix: 'selected recipient' },
+    { re: /!{2,}/g, label: '!!!', fix: '!' },
+    { re: /\${2,}/g, label: '$$$', fix: '$' },
+  ];
+
+  function getSavedPresets() {
+    let custom = [];
+    try {
+      const raw = localStorage.getItem(BTS_LS_PRESETS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) custom = parsed;
+      }
+    } catch (_) {}
+    return [...BTS_BUILTIN_PRESETS, ...custom];
+  }
+
+  function saveCustomPreset(name, steps) {
+    let custom = [];
+    try {
+      const raw = localStorage.getItem(BTS_LS_PRESETS);
+      if (raw) custom = JSON.parse(raw) || [];
+    } catch (_) { custom = []; }
+    const key = 'usr_' + Date.now();
+    custom.push({ key, name: String(name || 'Custom Preset').trim(), steps, custom: true });
+    try { localStorage.setItem(BTS_LS_PRESETS, JSON.stringify(custom.slice(-15))); } catch (_) {}
+    return key;
+  }
+
+  function loadPrefs() {
+    try { return JSON.parse(localStorage.getItem(BTS_LS_PREFS) || '{}') || {}; } catch (_) { return {}; }
+  }
+  function savePrefs(obj) {
+    try { localStorage.setItem(BTS_LS_PREFS, JSON.stringify(obj || {})); } catch (_) {}
+  }
+
+  function detectSpamWords(rawHtml) {
+    const plain = String(rawHtml || '')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ');
+    const hits = [];
+    for (const r of BTS_SPAM_RULES) {
+      r.re.lastIndex = 0;
+      if (r.re.test(plain)) hits.push(r.label);
+      r.re.lastIndex = 0;
+    }
+    return hits;
+  }
+
+  function cleanSpamWordsHtml(rawHtml) {
+    // Only replace inside visible text nodes (never inside tags or [app_tags])
+    return String(rawHtml || '').replace(/(<[^>]+>|\[[^\]]+\])|([^<\[]+)/g, (m, tok, txt) => {
+      if (tok) return tok;
+      let out = txt;
+      for (const r of BTS_SPAM_RULES) {
+        r.re.lastIndex = 0;
+        out = out.replace(r.re, r.fix);
+        r.re.lastIndex = 0;
+      }
+      return out;
+    });
+  }
+
+  function lintSummary(rawHtml) {
+    const html = String(rawHtml || '');
+    if (!html.trim()) return { empty: true, issues: 0, kb: 0, spamHits: [] };
     const hasOpen = /\[redirect\]\/\[open\]|\[open\]/i.test(html);
-    badges.push(hasOpen
-      ? '<span class="bts-chip ok">✓ [redirect]/[open] pixel</span>'
-      : '<span class="bts-chip warn">⚠ Missing [redirect]/[open] pixel</span>');
-
-    const urlMatches = html.match(/\[redirect\]\/\[url\]|\[url\]/gi) || [];
-    badges.push(urlMatches.length
-      ? `<span class="bts-chip ok">✓ [url] CTA (${urlMatches.length})</span>`
-      : '<span class="bts-chip warn">⚠ Missing [url] CTA tag</span>');
-
+    const hasUrl = /\[redirect\]\/\[url\]|\[url\]/i.test(html);
     const hasUnsub = /\[unsub\]|\[optout\]|\[redirect\]\/\[unsub\]/i.test(html);
-    badges.push(hasUnsub
-      ? '<span class="bts-chip ok">✓ [unsub] present</span>'
-      : '<span class="bts-chip warn">⚠ Missing [unsub] tag</span>');
-
-    // Count external/non-tracking <img> tags
     const imgs = html.match(/<img\b[^>]*>/gi) || [];
     let nonTrackingImgs = 0;
     for (const tag of imgs) {
@@ -1135,21 +1276,60 @@
       const src = m ? m[1] : '';
       if (!/\[redirect\]\/\[open\]|\[open\]/i.test(src)) nonTrackingImgs++;
     }
-    badges.push(nonTrackingImgs === 0
-      ? '<span class="bts-chip ok">✓ 0 non-tracking &lt;img&gt;</span>'
-      : `<span class="bts-chip warn">⚠ ${nonTrackingImgs} non-tracking &lt;img&gt;</span>`);
-
-    // Check raw external hardcoded href links (not using [redirect] or mailto/tel/#)
     const hrefs = html.match(/\bhref\s*=\s*["'](https?:\/\/[^"']+)["']/gi) || [];
     const rawExternal = hrefs.filter((h) => !/\[redirect\]|\[url\]|\[unsub\]|\[optout\]/i.test(h)).length;
-    if (rawExternal > 0) {
-      badges.push(`<span class="bts-chip warn">⚠ ${rawExternal} raw external link(s) without [redirect]</span>`);
-    }
+    const hasStyle = /<style\b/i.test(html);
+    const hasScript = /<script\b/i.test(html);
+    const spamHits = detectSpamWords(html);
+    const kb = html.length / 1024;
+    const issues = (!hasOpen ? 1 : 0) + (!hasUrl ? 1 : 0) + (!hasUnsub ? 1 : 0)
+      + (nonTrackingImgs > 0 ? 1 : 0) + (rawExternal > 0 ? 1 : 0)
+      + (hasStyle ? 1 : 0) + (hasScript ? 1 : 0) + (spamHits.length > 0 ? 1 : 0) + (kb > 100 ? 1 : 0);
+    return { empty: false, issues, kb, hasOpen, hasUrl, hasUnsub, nonTrackingImgs, rawExternal, hasStyle, hasScript, spamHits };
+  }
 
-    if (/<script\b/i.test(html)) {
-      badges.push('<span class="bts-chip err" style="background:rgba(220,38,38,0.14);color:#ef4444;border-color:rgba(220,38,38,0.35);">✕ &lt;script&gt; tag detected</span>');
+  function runPresetOnHtml(presetKey, rawHtml) {
+    const preset = getSavedPresets().find(p => p.key === presetKey) || BTS_BUILTIN_PRESETS[0];
+    let cur = String(rawHtml || '');
+    const notes = [];
+    if (!cur.trim()) return { html: cur, preset, notes: ['Empty body'] };
+    if (preset.steps.stripImg) {
+      const r0 = removeImagesHtml(cur, { keepOpenTracking: true, removeSvg: true, stripBgUrls: true, cleanEmptyWrappers: true });
+      cur = r0.html;
+      notes.push(`Stripped ${r0.stats.imgsRemoved} img`);
     }
-    return badges;
+    if (preset.steps.inlineCss) {
+      const r1 = inlineCss(cur, { inlineBody: true, keepAtRules: false, stripClasses: false });
+      cur = r1.html;
+      notes.push(`Inlined ${r1.stats.elementsStyled} els`);
+    }
+    if (preset.steps.cleanSpam) {
+      const before = detectSpamWords(cur).length;
+      cur = cleanSpamWordsHtml(cur);
+      if (before > 0) notes.push(`Cleaned ${before} spam trigger(s)`);
+    }
+    if (preset.steps.hexEncode) {
+      const r2 = hexEncodeHtml(cur, { encodeWhitespace: true, protectAppTags: true, encodeTitle: true });
+      cur = r2.html;
+      notes.push(`Hex ${r2.stats.charsEncoded.toLocaleString()} chars`);
+    }
+    return { html: cur, preset, notes };
+  }
+
+  function runPreset(presetKey, opts) {
+    const getH = opts && typeof opts.getHtml === 'function' ? opts.getHtml : () => '';
+    const applyH = opts && typeof opts.onApply === 'function' ? opts.onApply : (opts && typeof opts.setHtml === 'function' ? opts.setHtml : null);
+    const raw = String(getH() || '');
+    if (!raw.trim()) {
+      notify('Email Body is empty — paste or load a creative first', 'err');
+      return null;
+    }
+    const undoKey = String((opts && opts.undoKey) || 'default');
+    _undoStack[undoKey] = raw;
+    const res = runPresetOnHtml(presetKey, raw);
+    if (applyH) applyH(res.html, { preset: res.preset.key, notes: res.notes });
+    notify(`✓ ${res.preset.name.split(' (')[0]}: ${res.notes.join(' → ')}`, 'ok');
+    return res;
   }
 
   function open(opts) {
@@ -1161,7 +1341,11 @@
       tab: initialTab,
       undoKey,
       getHtml: opts && typeof opts.getHtml === 'function' ? opts.getHtml : () => String((opts && opts.initialHtml) || ''),
-      onApply: opts && typeof opts.onApply === 'function' ? opts.onApply : () => {},
+      onApply: opts && typeof opts.onApply === 'function' ? opts.onApply : (opts && typeof opts.setHtml === 'function' ? opts.setHtml : () => {}),
+      tools: (opts && opts.tools) || {},
+      darkMail: false,
+      stepUndo: [],
+      stepRedo: [],
       outView: 'code', // 'code' | 'preview' | 'compare'
       previewMobile: false,
       leftView: initialTab === 'img2html' ? 'orig' : 'src', // 'src' | 'orig' | 'elements'
@@ -1194,6 +1378,33 @@
             <button type="button" class="bts-btn amber" id="bts-both-btn" title="1-click pipeline: Inline CSS first, then Hex Encode (crtv1 → crtv2 → crtv3)">⚡ Inline + Hex</button>
             <button type="button" class="bts-close" id="bts-close-x" title="Close">✕</button>
           </div>
+        </div>
+
+        <div class="bts-v2-strip">
+          <div class="bts-v2-group">
+            <select id="bts-preset-sel" class="bts-preset-sel" title="Saved 1-click Pipeline Presets">
+              ${getSavedPresets().map(p => `<option value="${esc(p.key)}">⭐ ${esc(p.name)}</option>`).join('')}
+            </select>
+            <button type="button" class="bts-btn primary" id="bts-preset-run" style="padding:4px 10px;font-size:12px;">▶ Run Preset</button>
+            <button type="button" class="bts-btn" id="bts-preset-save" style="padding:4px 9px;font-size:12px;" title="Save current pipeline toggles as a reusable preset">+ Save</button>
+            <button type="button" class="bts-btn" id="bts-step-undo" disabled style="padding:4px 8px;font-size:12px;" title="Undo last step inside studio">↶ Undo</button>
+            <button type="button" class="bts-btn" id="bts-step-redo" disabled style="padding:4px 8px;font-size:12px;" title="Redo step">↷</button>
+          </div>
+          <div class="bts-v2-group">
+            <button type="button" class="bts-comp-btn" id="bts-find-toggle" title="Find &amp; Replace inside HTML (Ctrl+F)">🔎 Find/Replace</button>
+            ${opts && opts.tools && opts.tools.emailTools ? '<button type="button" class="bts-comp-btn" id="bts-comp-etm" title="Open Email Tools (Tags, Homoglyph, Rephrase)">✨ Email Tools</button>' : ''}
+            ${opts && opts.tools && opts.tools.template ? '<button type="button" class="bts-comp-btn" id="bts-comp-tpl" title="Load Tracking Template">🎨 Template</button>' : ''}
+            ${opts && opts.tools && opts.tools.links ? '<button type="button" class="bts-comp-btn" id="bts-comp-links" title="Open Generated Tracking Links">🔗 Links</button>' : ''}
+            ${opts && opts.tools && opts.tools.html2img ? '<button type="button" class="bts-comp-btn" id="bts-comp-h2i" title="Convert HTML Creative to Hosted Image">📸 HTML → Img</button>' : ''}
+          </div>
+        </div>
+        <div class="bts-find-bar" id="bts-find-bar" hidden>
+          <strong>🔎 Find &amp; Replace:</strong>
+          <input type="text" id="bts-find-q" class="bts-find-inp" placeholder="Find text or URL…" />
+          <input type="text" id="bts-find-r" class="bts-find-inp" placeholder="Replace with…" />
+          <button type="button" class="bts-btn primary" id="bts-find-apply" style="padding:4px 9px;font-size:11.5px;">Replace All</button>
+          <span id="bts-find-msg" style="opacity:.8"></span>
+          <button type="button" class="bts-comp-btn" id="bts-find-close" style="margin-left:auto;">✕</button>
         </div>
 
         <div class="bts-body">
@@ -1373,6 +1584,7 @@
                   <button type="button" class="bts-mini is-on" id="bts-v-code">&lt;/&gt; Code</button>
                   <button type="button" class="bts-mini" id="bts-v-desk">🖥️ Desktop</button>
                   <button type="button" class="bts-mini" id="bts-v-mob">📱 Mobile</button>
+                  <button type="button" class="bts-mini" id="bts-v-darkmail" title="Simulate Gmail / Apple Mail Dark Mode rendering">🌙 Dark Inbox</button>
                   <button type="button" class="bts-mini" id="bts-v-cmp" ${initialTab === 'img2html' ? '' : 'hidden'} title="Compare Original Image side-by-side with Live Email Preview">⚡ Compare</button>
                 </div>
               </div>
@@ -2596,13 +2808,71 @@
       );
     };
 
+    const pushStepUndo = () => {
+      const cur = outTa.value || srcTa.value || '';
+      if (_session.stepUndo.length && _session.stepUndo[_session.stepUndo.length - 1] === cur) return;
+      _session.stepUndo.push(cur);
+      if (_session.stepUndo.length > 25) _session.stepUndo.shift();
+      _session.stepRedo = [];
+      syncStepUndoUi();
+    };
+    const syncStepUndoUi = () => {
+      const u = document.getElementById('bts-step-undo');
+      const r = document.getElementById('bts-step-redo');
+      if (u) {
+        u.disabled = _session.stepUndo.length === 0;
+        u.textContent = _session.stepUndo.length ? `↶ Undo (${_session.stepUndo.length})` : '↶ Undo';
+      }
+      if (r) r.disabled = _session.stepRedo.length === 0;
+    };
+
     const updateLinter = (htmlStr) => {
       const lb = document.getElementById('bts-linter-bar');
       if (!lb) return;
       const badges = lintBodyHtml(htmlStr || outTa.value || srcTa.value || '');
       lb.innerHTML = badges.length
-        ? '<span class="bts-chip" style="font-weight:700;">🔎 Tag &amp; Link Linter:</span>' + badges.join('')
+        ? '<span class="bts-chip" style="font-weight:700;">🔎 Linter (click to fix):</span>' + badges.join('')
         : '';
+      lb.querySelectorAll('[data-bts-fix]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const base = outTa.value || srcTa.value || '';
+          if (!base.trim()) return;
+          pushStepUndo();
+          const act = btn.dataset.btsFix;
+          let next = base;
+          let note = '';
+          if (act === 'imgs') {
+            const r0 = removeImagesHtml(base, { keepOpenTracking: true, removeSvg: true, stripBgUrls: true, cleanEmptyWrappers: true });
+            next = r0.html;
+            note = `Stripped ${r0.stats.imgsRemoved} promo image(s) (kept [open] pixel)`;
+          } else if (act === 'inline') {
+            const r1 = inlineCss(base, { inlineBody: true, keepAtRules: false, stripClasses: false });
+            next = r1.html;
+            note = `Inlined CSS on ${r1.stats.elementsStyled} element(s)`;
+          } else if (act === 'spam') {
+            next = cleanSpamWordsHtml(base);
+            note = 'Cleaned detected spam trigger phrases';
+          } else if (act === 'open') {
+            next = base + '\n<img src="https://[redirect]/[open]" width="1" height="1" alt="" />';
+            note = 'Appended [redirect]/[open] pixel';
+          } else if (act === 'unsub') {
+            next = base + '\n<p style="font-size:11px;color:#64748b;text-align:center;margin-top:16px;"><a href="https://[redirect]/[unsub]" style="color:#64748b;">Unsubscribe</a></p>';
+            note = 'Added [redirect]/[unsub] link';
+          } else if (act === 'links') {
+            next = base.replace(/\bhref\s*=\s*(["'])(https?:\/\/[^"']+)\1/gi, (full, q, url) => {
+              if (/\[redirect\]|\[url\]|\[unsub\]|\[optout\]/i.test(url)) return full;
+              return `href=${q}https://[redirect]/[url]${q}`;
+            });
+            note = 'Wrapped raw external links with https://[redirect]/[url]';
+          } else if (act === 'script') {
+            next = base.replace(/<script\b[\s\S]*?<\/script>/gi, '');
+            note = 'Stripped <script> tag(s)';
+          }
+          setResult(next, `<span class="bts-chip ok">✓ ${esc(note)}</span>`);
+          updateLinter(next);
+          notify(note, 'ok');
+        });
+      });
     };
 
     const runFullPipeline = () => {
@@ -2952,6 +3222,110 @@
     document.getElementById('bts-close-x').addEventListener('click', close);
     document.getElementById('bts-cancel-btn').addEventListener('click', close);
 
+
+    // ── BTS v2 Bindings (Presets, Prefs, Find/Replace, Dark Inbox, Step Undo/Redo, Companions) ──
+    const prefIds = ['bts-opt-body', 'bts-opt-atrules', 'bts-opt-stripcls', 'bts-opt-ws', 'bts-opt-tags', 'bts-opt-title', 'bts-opt-keep-open', 'bts-opt-rm-svg', 'bts-opt-rm-bg', 'bts-opt-clean-wrap'];
+    const savedPrefs = loadPrefs();
+    prefIds.forEach((pid) => {
+      const el = document.getElementById(pid);
+      if (!el) return;
+      if (typeof savedPrefs[pid] === 'boolean') el.checked = savedPrefs[pid];
+      el.addEventListener('change', () => {
+        const cur = loadPrefs();
+        cur[pid] = !!el.checked;
+        savePrefs(cur);
+      });
+    });
+
+    document.getElementById('bts-preset-run')?.addEventListener('click', () => {
+      const sel = document.getElementById('bts-preset-sel');
+      const key = sel ? sel.value : 'telia';
+      const base = srcTa.value || '';
+      if (!base.trim()) { notify('Paste HTML in Source first', 'err'); return; }
+      pushStepUndo();
+      const res = runPresetOnHtml(key, base);
+      setResult(res.html, `<span class="bts-chip ok">⭐ ${esc(res.preset.name.split(' (')[0])}: ${esc(res.notes.join(' → '))}</span><span class="bts-chip">${fmtBytes(base.length)} → ${fmtBytes(res.html.length)}</span>`);
+      updateLinter(res.html);
+      notify(`Ran preset: ${res.preset.name.split(' (')[0]}`, 'ok');
+    });
+
+    document.getElementById('bts-preset-save')?.addEventListener('click', () => {
+      const name = prompt('Save a custom pipeline preset name:', 'My Custom Preset');
+      if (!name || !name.trim()) return;
+      const stripImg = confirm('Include Step 1: Strip non-tracking images (keeps [open] pixel)?');
+      const inlineCssFlag = confirm('Include Step 2: Inline CSS (<style> rules)?');
+      const cleanSpam = confirm('Include Step 3: Clean Spam Trigger words?');
+      const hexEncode = confirm('Include Step 4: Hex Encode visible text?');
+      const key = saveCustomPreset(name.trim(), { stripImg, inlineCss: inlineCssFlag, cleanSpam, hexEncode });
+      const sel = document.getElementById('bts-preset-sel');
+      if (sel) {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = '⭐ ' + name.trim();
+        opt.selected = true;
+        sel.appendChild(opt);
+      }
+      notify(`Saved preset "${name.trim()}"`, 'ok');
+    });
+
+    document.getElementById('bts-step-undo')?.addEventListener('click', () => {
+      if (!_session.stepUndo.length) return;
+      _session.stepRedo.push(outTa.value || '');
+      const prev = _session.stepUndo.pop();
+      setResult(prev, '<span class="bts-chip">↶ Undid last step</span>');
+      updateLinter(prev);
+      syncStepUndoUi();
+    });
+    document.getElementById('bts-step-redo')?.addEventListener('click', () => {
+      if (!_session.stepRedo.length) return;
+      _session.stepUndo.push(outTa.value || '');
+      const nxt = _session.stepRedo.pop();
+      setResult(nxt, '<span class="bts-chip">↷ Redid step</span>');
+      updateLinter(nxt);
+      syncStepUndoUi();
+    });
+
+    const findBar = document.getElementById('bts-find-bar');
+    const findQ = document.getElementById('bts-find-q');
+    const findR = document.getElementById('bts-find-r');
+    const findMsg = document.getElementById('bts-find-msg');
+    document.getElementById('bts-find-toggle')?.addEventListener('click', () => {
+      if (!findBar) return;
+      findBar.hidden = !findBar.hidden;
+      if (!findBar.hidden && findQ) findQ.focus();
+    });
+    document.getElementById('bts-find-close')?.addEventListener('click', () => { if (findBar) findBar.hidden = true; });
+    document.getElementById('bts-find-apply')?.addEventListener('click', () => {
+      const q = findQ ? findQ.value : '';
+      const r = findR ? findR.value : '';
+      if (!q) return;
+      const base = outTa.value || srcTa.value || '';
+      const cnt = base.split(q).length - 1;
+      if (!cnt) { if (findMsg) findMsg.textContent = '0 matches'; return; }
+      pushStepUndo();
+      const replaced = base.split(q).join(r);
+      setResult(replaced, `<span class="bts-chip ok">🔎 Replaced ${cnt} occurrence(s)</span>`);
+      updateLinter(replaced);
+      if (findMsg) findMsg.textContent = `Replaced ${cnt}×`;
+    });
+
+    const darkMailBtn = document.getElementById('bts-v-darkmail');
+    if (darkMailBtn) {
+      darkMailBtn.addEventListener('click', () => {
+        _session.darkMail = !_session.darkMail;
+        darkMailBtn.classList.toggle('is-on', _session.darkMail);
+        darkMailBtn.textContent = _session.darkMail ? '☀️ Light Inbox' : '🌙 Dark Inbox';
+        if (prevFrame) prevFrame.classList.toggle('is-dark-mail', _session.darkMail);
+        if (cmpFrame) cmpFrame.classList.toggle('is-dark-mail', _session.darkMail);
+        if (_session.outView === 'code') document.getElementById('bts-v-desk')?.click();
+      });
+    }
+
+    document.getElementById('bts-comp-etm')?.addEventListener('click', () => { close(); _session.tools.emailTools?.(); });
+    document.getElementById('bts-comp-tpl')?.addEventListener('click', () => { close(); _session.tools.template?.(); });
+    document.getElementById('bts-comp-links')?.addEventListener('click', () => { close(); _session.tools.links?.(); });
+    document.getElementById('bts-comp-h2i')?.addEventListener('click', () => { close(); _session.tools.html2img?.(); });
+
     ov.hidden = false;
 
     if (initialTab === 'img2html') {
@@ -2972,5 +3346,10 @@
     hexEncodeHtml,
     hexDecodeHtml,
     removeImagesHtml,
+    cleanSpamWordsHtml,
+    lintSummary,
+    getSavedPresets,
+    runPreset,
+    runPresetOnHtml,
   };
 })();
