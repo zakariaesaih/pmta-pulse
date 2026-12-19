@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PMTA Pulse — PowerMTA Testing & Deliverability</title>
+  <link rel="icon" type="image/svg+xml" href="/static/img/pmta-pulse-icon.svg?v=20261203b" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png?v=20261203b" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/static/img/favicon-64.png?v=20261203b" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png?v=20261203b" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      var cm = document.cookie.match(/(?:^|;\s*)aura_theme=(dark|light)(?:;|$)/);
+      var t = (cm && cm[1]) || localStorage.getItem('pmta_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/app.css?v=2026121902" />
+  <link rel="stylesheet" href="/static/css/email-tools-modal.css?v=2026120704" />
+  <link rel="stylesheet" href="/static/css/header-studio-modal.css?v=2026120606" />
+  <link rel="stylesheet" href="/static/css/ai-agent-drawer.css?v=2026121901" />
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Login View -->
+  <div id="login-view" class="login-screen hidden">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/static/img/pmta-pulse-icon.svg?v=20261203b" alt="PMTA Pulse" width="44" height="44" style="width:44px;height:44px;border-radius:12px;display:block;flex-shrink:0;box-shadow:0 4px 14px rgba(14,165,233,0.22);" />
+        <div>
+          <h1>PMTA Pulse</h1>
+          <p>PowerMTA Testing &amp; Deliverability</p>
+        </div>
+      </div>
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" required autocomplete="username" placeholder="you@aura.com" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" required autocomplete="current-password" placeholder="Enter password" />
+        </div>
+        <div id="login-error" class="alert alert-danger hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="login-submit">Sign In</button>
+      </form>
+      <p class="login-footnote">Unified sign-in with <code>Aura Mailer</code> (Main App)</p>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header" style="position:relative;">
+        <button type="button" id="pulse-switcher-btn" class="pulse-sw-btn" aria-expanded="false" title="Switch AURA workspace app">
+          <img src="/static/img/pmta-pulse-icon.svg?v=20261203b" alt="PMTA Pulse" width="36" height="36" style="width:36px;height:36px;border-radius:10px;display:block;flex-shrink:0;box-shadow:0 4px 12px rgba(14,165,233,0.2);" />
+          <div class="brand-text" style="min-width:0;flex:1;text-align:left;">
+            <div class="brand-title">PMTA Pulse</div>
+            <div class="brand-sub">PowerMTA Test Auto</div>
+          </div>
+          <span style="color:var(--text-muted);font-size:11px;">▾</span>
+        </button>
+        <div id="pulse-switcher-menu" class="pulse-sw-menu" role="menu">
+          <div class="pulse-sw-hdr">AURA Workspace</div>
+          <a class="pulse-sw-item" href="https://aurasmartmail.site/" target="_blank" rel="noopener noreferrer" role="menuitem">
+            <span class="pulse-sw-badge" style="background:#2563eb;">A</span>
+            <span class="pulse-sw-meta"><strong>AURA Main App</strong><small>Operations, Send, Office, Servers</small></span>
+            <span class="pulse-sw-ext">↗</span>
+          </a>
+          <a class="pulse-sw-item is-current" href="https://pulse.aurasmartmail.site/" role="menuitem">
+            <span class="pulse-sw-badge" style="background:#0284c7;">P</span>
+            <span class="pulse-sw-meta"><strong>PMTA Pulse</strong><small>Inbox Testing, Warmup &amp; Heatmap</small></span>
+            <span class="pulse-sw-chk">✓</span>
+          </a>
+          <a class="pulse-sw-item" href="https://report.aurasmartmail.site/" target="_blank" rel="noopener noreferrer" role="menuitem">
+            <span class="pulse-sw-badge" style="background:#4f46e5;">R</span>
+            <span class="pulse-sw-meta"><strong>Global Report</strong><small>Revenue, Offers &amp; ISP Analytics</small></span>
+            <span class="pulse-sw-ext">↗</span>
+          </a>
+        </div>
+      </div>
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button class="nav-item active" data-page="runner">
+          <span class="nav-dot"></span><span>PMTA Test</span>
+        </button>
+        <button class="nav-item" data-page="dashboard">
+          <span class="nav-dot"></span><span>Dashboard &amp; Charts</span>
+        </button>
+        <button class="nav-item" data-page="isp_heatmap">
+          <span class="nav-dot"></span><span>&#128202; ISP Heatmap</span>
+        </button>
+        <button class="nav-item" data-page="infrastructure">
+          <span class="nav-dot"></span><span>Servers &amp; IPs</span>
+        </button>
+        <button class="nav-item" data-page="office">
+          <span class="nav-dot"></span><span>Office Warmup &amp; Health</span>
+        </button>
+        <button class="nav-item" data-page="history">
+          <span class="nav-dot"></span><span>History &amp; Logs</span>
+        </button>
+        <button class="nav-item" data-page="mailboxes">
+          <span class="nav-dot"></span><span>Mailboxes &amp; Settings</span>
+        </button>
+        <button class="nav-item" data-page="autopilot">
+          <span class="nav-dot"></span><span>&#9889; AI Autopilot</span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div class="user-avatar" id="user-avatar">A</div>
+          <div class="user-meta">
+            <div class="user-name" id="user-name">Admin</div>
+            <div class="user-email" id="user-email">-</div>
+          </div>
+        </div>
+        <div class="sidebar-actions">
+          <button class="btn btn-ghost btn-sm" id="theme-toggle">Light Mode</button>
+          <button class="btn btn-ghost btn-sm" id="logout-btn">Logout</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn btn-ghost btn-sm mobile-menu-btn" id="mobile-menu-btn">Menu</button>
+          <h2 id="page-title">PMTA Test</h2>
+        </div>
+        <div class="topbar-right">
+          <button type="button" id="pulse-cmd-trigger" class="pulse-cmd-trigger" title="Quick jump across AURA (Ctrl+K)">
+            <span>🔍</span><span class="pulse-cmd-lbl">Jump to page…</span><kbd class="pulse-kbd">Ctrl K</kbd>
+          </button>
+          <span class="health-pill" id="live-status-pill">Connected · RO Sync</span>
+        </div>
+      </header>
+      <main id="runner-page-content" class="page-content hidden"></main>
+      <main id="page-content" class="page-content"></main>
+    </div>
+  </div>
+
+  <!-- Detail Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="detail-drawer" class="detail-drawer hidden">
+    <div class="drawer-header">
+      <h3 id="drawer-title">Test Details</h3>
+      <button class="btn btn-ghost btn-sm" id="drawer-close">Close</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/static/js/api.js?v=2026121501"></script>
+  <script>window.ETM_REPHRASE_URL = '/api/ai/rephrase';</script>
+  <script defer src="/static/js/email-tools-modal.js?v=2026120901"></script>
+  <script src="/static/js/email-inspect-modal.js?v=2026121502"></script>
+  <script src="/static/js/pulse-mailbox-viewer.js?v=2026121716"></script>
+  <script src="/static/js/pulse-split-monitor.js?v=2026121710"></script>
+  <script src="/static/js/pulse-pmta-management.js?v=2026121713"></script>
+  <script src="/static/js/pulse-cf-domains-modal.js?v=2026121802"></script>
+  <script defer src="/static/js/header-studio-modal.js?v=2026120606"></script>
+  <script src="/static/js/charts.js?v=20261204h"></script>
+  <script defer src="/static/js/body-studio-tools.js?v=2026120901"></script>
+<script defer src="/static/js/body-transform-studio.js?v=2026121218"></script>
+  <script src="/static/js/pages_core.js?v=2026121901"></script>
+  <script src="/static/js/pulse-2fa.js?v=2026120911"></script>
+  <script src="/static/js/app.js?v=2026121902"></script>
+  <script defer src="/static/js/ai-agent-drawer.js?v=2026120604" data-app="pmta_pulse" data-api-base="/api/ai"></script>
+  <script defer src="/static/js/ai-watch-me.js?v=2026121720" data-app="pmta_pulse"></script>
+</body>
+</html>

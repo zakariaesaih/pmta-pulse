@@ -1,0 +1,54 @@
+# ── Secrets & Credentials (NEVER commit) ──
+.env
+.env.*
+!.env.example
+ADMIN_CREDENTIALS.txt
+*credentials*.txt
+*secret*.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.csr
+*.jks
+id_rsa*
+id_ed25519*
+
+# ── Backups, Logs, Databases & Runtime Data ──
+backups_*/
+backups/
+*.bak
+*.bak*
+*.pre-*
+*.orig
+*.log
+logs/
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.sql.gz
+*.dump
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+
+# ── Python / Node / Build Artifacts ──
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+node_modules/
+dist/
+build/
+.vite/
+.DS_Store
+Thumbs.db
+
+# ── Runtime / Cache Artifacts ──
+*.mmdb

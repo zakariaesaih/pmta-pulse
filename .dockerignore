@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+ADMIN_CREDENTIALS.txt
+logs/
+.git/
+*.bak

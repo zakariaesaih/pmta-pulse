@@ -1,0 +1,78 @@
+name: pmta-tester
+
+services:
+  pmta-tester-db:
+    image: postgres:16-alpine
+    container_name: pmta-tester-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${APP_DB_USER:-pmta_tester}
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      POSTGRES_DB: ${APP_DB_NAME:-pmta_tester}
+    volumes:
+      - pmta_tester_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${APP_DB_USER:-pmta_tester} -d ${APP_DB_NAME:-pmta_tester}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - pmta_tester_net
+
+  pmta-tester-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pmta-tester-web
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-5002}:5002"
+    env_file:
+      - .env
+    volumes:
+      - ./logs:/app/logs
+      - pmta_tester_data:/app/data
+      - /srv/mailflow-allow:/srv/mailflow-allow:ro
+    depends_on:
+      pmta-tester-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5002/api/health', timeout=4)\""]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - pmta_tester_net
+      - mailflow_shared
+
+  pmta-tester-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pmta-tester-worker
+    restart: unless-stopped
+    command: ["python3", "-m", "app.worker"]
+    env_file:
+      - .env
+    volumes:
+      - ./logs:/app/logs
+      - pmta_tester_data:/app/data
+      - /srv/mailflow-allow:/srv/mailflow-allow:ro
+    depends_on:
+      pmta-tester-db:
+        condition: service_healthy
+    networks:
+      - pmta_tester_net
+      - mailflow_shared
+
+volumes:
+  pmta_tester_pg:
+  pmta_tester_data:
+
+networks:
+  pmta_tester_net:
+    driver: bridge
+  mailflow_shared:
+    external: true
+    name: mailflow-jm_internal
