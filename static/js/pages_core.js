@@ -30,6 +30,8 @@ const PagesCore = {
   activeRunId: null,
   _resumeRunnerPollFn: null,
   _switchRunnerModeFn: null,
+  _loadActiveRunFn: null,
+  _runnerRenderGen: 0,
 
   stopTimers() {
     if (this.runnerPollTimer) {
@@ -54,9 +56,11 @@ const PagesCore = {
      1. PMTA TEST AUTO — SIMPLE, FAMILIAR, ALL-IN-ONE TEST PAGE
      ========================================================================= */
   async renderRunner(container, prefill = {}) {
+    const renderGen = ++this._runnerRenderGen;
     this.stopTimers();
     const forceRefresh = Boolean(prefill && prefill.forceRefresh);
     const boot = await API.get(forceRefresh ? "/api/runner/bootstrap?refresh=1" : "/api/runner/bootstrap");
+    if (renderGen !== this._runnerRenderGen) return;
 
     const servers = boot.servers || [];
     const mailboxes = (boot.mailboxes || []).filter((m) => m.active);
@@ -899,7 +903,7 @@ const PagesCore = {
           <div class="grid grid-3" style="gap:10px;margin-bottom:12px;">
             <div class="form-group" style="margin-bottom:0;">
               <label for="pt-push-per-dom" style="font-size:12px;">Users to Create per Domain</label>
-              <input type="number" id="pt-push-per-dom" value="2" min="1" max="50">
+              <input type="number" id="pt-push-per-dom" value="10" min="1" max="5000">
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label for="pt-push-vmta-kind" style="font-size:12px;">Main App VMTA Type</label>
@@ -4987,16 +4991,42 @@ const PagesCore = {
       if (inRun) return { account_id: Number(inRun.account_id), account_name: getOfficeAcctName(inRun.account_id, inRun.account_name) };
       const mapped = domainToAccountMap.get(k);
       if (mapped && mapped.account_id) return mapped;
+      const box = document.getElementById("pt-push-inboxed-box");
+      if (box) {
+        const cb = Array.from(box.querySelectorAll(".pt-push-dom-cb")).find(
+          (el) => String(el.value || "").trim().toLowerCase() === k && Number(el.dataset.accountId || 0) > 0
+        );
+        if (cb) {
+          const aid = Number(cb.dataset.accountId);
+          return { account_id: aid, account_name: getOfficeAcctName(aid, cb.dataset.accountName || "") };
+        }
+      }
       return null;
     };
 
     const getPushTargetDomains = () => {
       const out = [];
       const seen = new Set();
-      pushCheckedDomains.forEach((d) => {
-        const k = String(d || "").trim().toLowerCase();
-        if (k && !seen.has(k)) { seen.add(k); out.push(k); }
-      });
+      const box = document.getElementById("pt-push-inboxed-box");
+      const domCbs = box ? Array.from(box.querySelectorAll(".pt-push-dom-cb")) : [];
+      if (domCbs.length) {
+        // Always trust live ticked checkboxes in the DOM and keep pushCheckedDomains synced
+        const liveChecked = new Set();
+        domCbs.forEach((cb) => {
+          const k = String(cb.value || "").trim().toLowerCase();
+          if (cb.checked && k) {
+            liveChecked.add(k);
+            if (!seen.has(k)) { seen.add(k); out.push(k); }
+          }
+        });
+        pushCheckedDomains.clear();
+        liveChecked.forEach((k) => pushCheckedDomains.add(k));
+      } else {
+        pushCheckedDomains.forEach((d) => {
+          const k = String(d || "").trim().toLowerCase();
+          if (k && !seen.has(k)) { seen.add(k); out.push(k); }
+        });
+      }
       String(document.getElementById("pt-push-extra-doms")?.value || "")
         .split(/[\r\n,;\s]+/)
         .map((x) => x.trim().toLowerCase().replace(/^.*@/, "").replace(/\.+$/, ""))
@@ -5175,7 +5205,7 @@ const PagesCore = {
         return `
           <label class="select-row" style="${pushCheckedDomains.has(d.domain) ? "background:rgba(34,197,94,0.07);" : ""}">
             <span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <input type="checkbox" class="pt-push-dom-cb" value="${esc(d.domain)}" ${pushCheckedDomains.has(d.domain) ? "checked" : ""}>
+              <input type="checkbox" class="pt-push-dom-cb" value="${esc(d.domain)}" data-account-id="${esc(d.account_id || "")}" data-account-name="${esc(d.account_name || "")}" ${pushCheckedDomains.has(d.domain) ? "checked" : ""}>
               <b class="mono">${esc(d.domain)}</b>
               ${acctTag}
             </span>
@@ -7882,10 +7912,12 @@ const PagesCore = {
     };
 
     const loadActiveRunTable = async (forceRender = false) => {
+      if (renderGen !== this._runnerRenderGen) return;
       const rid = this.activeRunId;
       if (!rid) return;
       try {
         const data = await API.get(`/api/tests/runs/${rid}`);
+        if (renderGen !== this._runnerRenderGen) return;
         const r = data.run;
         const items = data.items || [];
         const fp = computeRunFingerprint(r, items);
@@ -7961,7 +7993,7 @@ const PagesCore = {
       let fdoms = Array.isArray(overrides.filter_domains) ? overrides.filter_domains : [];
       if (!fdoms.length) {
         if (isOfficeAny(testMode)) {
-          fdoms = Array.from(pushCheckedDomains);
+          fdoms = getPushTargetDomains();
         } else if (pmtaSubScope === "route") {
           fdoms = Array.from(new Set(getSelectedPmtaVmtas().map((v) => String(v.domain || "").trim().toLowerCase()).filter(Boolean)));
         }
@@ -8685,31 +8717,39 @@ const PagesCore = {
     })();
 
     const startRunnerPolling = () => {
+      if (renderGen !== this._runnerRenderGen) return;
       this.stopTimers();
       if (!this.activeRunId) return;
       if (lastLoadedRun && String(lastLoadedRun.id) === String(this.activeRunId) && !isRunActiveForPolling(lastLoadedRun, lastLoadedItems)) {
         return;
       }
       this.runnerPollTimer = setInterval(() => {
+        if (renderGen !== this._runnerRenderGen) {
+          this.stopTimers();
+          return;
+        }
         if (App.currentPage === "runner" && this.activeRunId && !document.hidden) {
           loadActiveRunTable();
         }
       }, 3500);
     };
+    this._loadActiveRunFn = loadActiveRunTable;
     this._resumeRunnerPollFn = async () => {
+      if (renderGen !== this._runnerRenderGen) return;
       if (this.activeRunId) {
         await loadActiveRunTable();
         startRunnerPolling();
       }
     };
     this._switchRunnerModeFn = (m) => {
+      if (renderGen !== this._runnerRenderGen) return;
       if (m && typeof setMode === "function") setMode(m);
     };
     if (!this._visListenerBound) {
       this._visListenerBound = true;
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden && App.currentPage === "runner" && this.activeRunId && this.runnerPollTimer) {
-          loadActiveRunTable();
+          if (typeof this._loadActiveRunFn === "function") this._loadActiveRunFn();
         }
       });
     }
@@ -8717,7 +8757,9 @@ const PagesCore = {
       prefetchedDomains: bootstrapOfficeDomains,
       prefetchedUsers: bootstrapOfficeUsers,
     });
+    if (renderGen !== this._runnerRenderGen) return;
     await loadActiveRunTable(true);
+    if (renderGen !== this._runnerRenderGen) return;
     startRunnerPolling();
   },
 
