@@ -2181,6 +2181,8 @@ const PagesOffice = {
       status: "idle",
       warmup_list_id: warmupLists[0] ? warmupLists[0].id : null,
       test_mailbox_ids: savedMailboxes.length ? [savedMailboxes[0].id] : [],
+      backup_warmup_list_id: null,
+      backup_test_mailbox_ids: [],
       server_ids: servers.map((s) => s.id),
       domain_pool: [],
       user_mode: "create_fresh",
@@ -2202,9 +2204,15 @@ const PagesOffice = {
       regen_subject: true,
       regen_from: true,
       regen_domain: true,
-      max_inbox_attempts: 6,
-      inbox_wait_seconds: 22,
+      max_inbox_attempts: 5,
+      stage_max_attempts: 5,
+      high_vol_threshold: 1000,
+      high_vol_max_attempts: 10,
+      inbox_wait_seconds: 60,
       burned_domains: [],
+      burned_domains_by_mailbox: {},
+      burned_bodies: [],
+      burned_bodies_by_mailbox: {},
       from_name: "",
       subject_template: "Quick check-in [un_4]",
       body_template: "Hi,\n\nHope your week is going smoothly. Just sharing a quick note to stay in touch.\n\nBest regards,",
@@ -2214,10 +2222,14 @@ const PagesOffice = {
     };
 
     const selMbSet = new Set((cfg.test_mailbox_ids || []).map(Number));
+    const selBackupMbSet = new Set((cfg.backup_test_mailbox_ids || []).map(Number));
+    const mbEmailById = new Map((savedMailboxes || []).map((m) => [String(m.id), m.email]));
     const selSrvSet = new Set((cfg.server_ids || []).map(Number));
     const selDomSet = new Set((cfg.domain_pool || []).map((d) => String(d).toLowerCase()));
     const burnedList = cfg.burned_domains || [];
     const burnedBodiesList = cfg.burned_bodies || [];
+    const burnedDomsByMb = (cfg.burned_domains_by_mailbox && typeof cfg.burned_domains_by_mailbox === "object") ? cfg.burned_domains_by_mailbox : {};
+    const burnedBodiesByMb = (cfg.burned_bodies_by_mailbox && typeof cfg.burned_bodies_by_mailbox === "object") ? cfg.burned_bodies_by_mailbox : {};
     const accRuns = (autoRuns || []).filter((r) => Number(r.account_id) === Number(selAcc.id));
     const activeRun = accRuns.find((r) => r.status === "running") || null;
     const selAccState = this._getAccountWarmupState(selAcc, cfg.id ? cfg : null);
@@ -2394,7 +2406,7 @@ const PagesOffice = {
 
             <div class="grid grid-2" style="gap:12px;">
               <div class="form-group">
-                <label>Warmup Email List</label>
+                <label>Primary Warmup Email List (Lane 1)</label>
                 <select id="aw-list">
                   <option value="">-- Choose a Warmup Email List --</option>
                   ${warmupLists.map((l) => `<option value="${l.id}" ${String(cfg.warmup_list_id || "") === String(l.id) ? "selected" : ""}>${esc(l.name)} (${fmtNum(l.email_count)} emails · offset #${fmtNum(l.last_offset || 0)})</option>`).join("")}
@@ -2438,7 +2450,11 @@ const PagesOffice = {
               <div id="aw-dom-box" class="scroll-box" style="max-height:135px;">Loading verified domains...</div>
               ${burnedList.length ? `
                 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:7px 10px;border:1px solid rgba(239,68,68,0.45);border-radius:9px;background:rgba(239,68,68,0.08);margin-top:8px;font-size:12px;">
-                  <div><b style="color:var(--danger);">Burned Spam Domains (${burnedList.length}):</b> <span class="mono">${esc(burnedList.slice(0, 8).join(", "))}${burnedList.length > 8 ? ` +${burnedList.length - 8} more` : ""}</span></div>
+                  <div>
+                    <b style="color:var(--danger);">Burned Spam Domains (${burnedList.length} — permanent per mailbox):</b>
+                    <span class="mono">${esc(burnedList.slice(0, 8).join(", "))}${burnedList.length > 8 ? ` +${burnedList.length - 8} more` : ""}</span>
+                    ${Object.keys(burnedDomsByMb).length ? `<div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${Object.entries(burnedDomsByMb).map(([mk, arr]) => `${esc(mbEmailById.get(String(mk)) || `Mailbox #${mk}`)}: <b>${(arr || []).length}</b>`).join(" · ")}</div>` : ""}
+                  </div>
                   ${cfg.id ? `<button type="button" class="btn btn-ghost btn-sm" id="aw-reset-burned">Reset Burned</button>` : ""}
                 </div>
               ` : ""}
@@ -2454,9 +2470,14 @@ const PagesOffice = {
               </label>
             </div>
 
+            <div style="font-size:11.5px;padding:7px 10px;border:1px solid rgba(34,197,94,0.35);border-radius:8px;background:rgba(34,197,94,0.06);margin-bottom:10px;color:var(--text-muted);">
+              <b style="color:var(--success);">4-Stage Isolation Pipeline:</b>
+              <b>1. Domain</b> (neutral probe) → <b>2. Body</b> → <b>3. Subject</b> → <b>4. From Name</b> · Stops on 1st INBOX per stage. If Primary fails, automatically switches to <b>Backup Mailbox + Backup List</b>. Burned domains/bodies are tracked <b>per mailbox</b> and never auto-reset.
+            </div>
+
             <div class="form-group">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-                <label style="margin:0;">Saved Test Mailbox(es) for Inbox Gate (IMAP)</label>
+                <label style="margin:0;">Primary Test Mailbox(es) — Lane 1 (IMAP)</label>
                 <div style="display:flex;gap:4px;">
                   <button type="button" class="btn btn-ghost btn-sm" id="aw-mb-all">All</button>
                   <button type="button" class="btn btn-ghost btn-sm" id="aw-mb-none">None</button>
@@ -2476,31 +2497,72 @@ const PagesOffice = {
               </div>
             </div>
 
+            <!-- BACKUP FALLBACK LANE (MAILBOX #2 + SEED LIST #2) -->
+            <div style="padding:10px 12px;border:1px dashed rgba(245,158,11,0.55);border-radius:10px;background:rgba(245,158,11,0.05);margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                <b style="font-size:12.5px;color:var(--warning);">🛡️ Backup Fallback Lane (Lane 2 — Mailbox #2 + Seed List #2)</b>
+                <span style="font-size:11px;color:var(--text-muted);">Used automatically if Primary fails or runs out of unburned domains</span>
+              </div>
+              <div class="grid grid-2" style="gap:10px;align-items:start;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label style="font-size:11.5px;">Backup Warmup Email List</label>
+                  <select id="aw-backup-list">
+                    <option value="">-- Same as Primary / No Backup List --</option>
+                    ${warmupLists.map((l) => `<option value="${l.id}" ${String(cfg.backup_warmup_list_id || "") === String(l.id) ? "selected" : ""}>${esc(l.name)} (${fmtNum(l.email_count)} emails · offset #${fmtNum(l.last_offset || 0)})</option>`).join("")}
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                    <label style="margin:0;font-size:11.5px;">Backup Test Mailbox(es) (IMAP)</label>
+                    <button type="button" class="btn btn-ghost btn-sm" id="aw-bmb-none" style="padding:1px 7px;font-size:10.5px;">Clear</button>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:5px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-input);max-height:95px;overflow-y:auto;">
+                    ${savedMailboxes.length ? savedMailboxes.map((m) => {
+                      const hasImap = m.protocol !== "none" && !!m.imap_host;
+                      return `
+                        <label style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid var(--border);border-radius:999px;font-size:11px;cursor:pointer;background:var(--bg-card);">
+                          <input type="checkbox" class="aw-bmb-cb" value="${m.id}" ${selBackupMbSet.has(Number(m.id)) ? "checked" : ""}>
+                          <span class="mono">${esc(m.email)}</span>
+                          <span class="badge ${hasImap ? "badge-green" : "badge-red"}" style="font-size:9px;padding:0px 5px;">${hasImap ? "IMAP" : "No"}</span>
+                        </label>
+                      `;
+                    }).join("") : `<span style="font-size:11.5px;color:var(--text-muted);">No saved mailboxes</span>`}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg-input);margin-bottom:10px;">
-              <span style="font-size:12px;font-weight:600;color:var(--text-muted);">If test lands in SPAM, regenerate:</span>
-              <label class="checkbox-row"><input type="checkbox" id="aw-regen-body" ${cfg.regen_body !== false ? "checked" : ""}> Body</label>
-              <label class="checkbox-row"><input type="checkbox" id="aw-regen-subj" ${cfg.regen_subject !== false ? "checked" : ""}> Subject</label>
-              <label class="checkbox-row"><input type="checkbox" id="aw-regen-from" ${cfg.regen_from !== false ? "checked" : ""}> From Name</label>
-              <label class="checkbox-row"><input type="checkbox" id="aw-regen-domain" ${cfg.regen_domain !== false ? "checked" : ""}> <b>Fresh Domain &amp; User</b></label>
+              <span style="font-size:12px;font-weight:600;color:var(--text-muted);">If a stage hits SPAM, auto-try next:</span>
+              <label class="checkbox-row"><input type="checkbox" id="aw-regen-domain" ${cfg.regen_domain !== false ? "checked" : ""}> <b>1. Domain</b></label>
+              <label class="checkbox-row"><input type="checkbox" id="aw-regen-body" ${cfg.regen_body !== false ? "checked" : ""}> <b>2. Body</b></label>
+              <label class="checkbox-row"><input type="checkbox" id="aw-regen-subj" ${cfg.regen_subject !== false ? "checked" : ""}> <b>3. Subject</b></label>
+              <label class="checkbox-row"><input type="checkbox" id="aw-regen-from" ${cfg.regen_from !== false ? "checked" : ""}> <b>4. From Name</b></label>
               <button type="button" class="btn btn-primary btn-sm" id="aw-regen-all" style="margin-left:auto;">Select All</button>
             </div>
 
-            <div class="grid grid-3" style="gap:10px;">
+            <div class="grid grid-4" style="gap:10px;">
               <div class="form-group" style="margin-bottom:0;">
-                <label>Max Inbox Gate Attempts</label>
-                <input type="number" id="aw-max-att" value="${cfg.max_inbox_attempts || 6}" min="1" max="15">
+                <label title="Max tries per stage (Domain / Body / Subject / From) when daily volume is at or below threshold">Max / Stage (Normal)</label>
+                <input type="number" id="aw-max-att" value="${cfg.stage_max_attempts || cfg.max_inbox_attempts || 5}" min="1" max="25">
               </div>
               <div class="form-group" style="margin-bottom:0;">
-                <label>IMAP Wait per Attempt (sec)</label>
-                <input type="number" id="aw-wait-sec" value="${cfg.inbox_wait_seconds || 22}" min="10" max="90">
+                <label title="When today's target warmup volume exceeds this number, max attempts per stage increases automatically">High-Vol Threshold</label>
+                <input type="number" id="aw-hi-thresh" value="${cfg.high_vol_threshold || 1000}" min="100" max="100000" step="100">
               </div>
               <div class="form-group" style="margin-bottom:0;">
-                <label>Completed Days So Far</label>
-                <div style="display:flex;gap:8px;align-items:center;padding-top:5px;flex-wrap:wrap;">
-                  <span class="badge badge-blue">Day ${cfg.current_day || 0} completed</span>
-                  <label class="checkbox-row" style="font-size:11.5px;"><input type="checkbox" id="aw-reset-day"> Reset to Day 0</label>
-                </div>
+                <label title="Max tries per stage when daily volume is above High-Vol Threshold">Max / Stage (&gt;1000)</label>
+                <input type="number" id="aw-hi-max" value="${cfg.high_vol_max_attempts || 10}" min="1" max="30">
               </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label title="Max seconds to wait for each IMAP probe (exits immediately once email arrives)">IMAP Wait (sec)</label>
+                <input type="number" id="aw-wait-sec" value="${cfg.inbox_wait_seconds || 60}" min="10" max="180">
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;padding-top:8px;flex-wrap:wrap;font-size:12px;">
+              <span class="badge badge-blue">Day ${cfg.current_day || 0} completed</span>
+              <label class="checkbox-row" style="font-size:11.5px;"><input type="checkbox" id="aw-reset-day"> Reset to Day 0</label>
+              <span style="color:var(--text-muted);font-size:11px;margin-left:auto;">If both Primary &amp; Backup fail → stops safely &amp; sends Telegram alert</span>
             </div>
           </section>
 
@@ -2668,7 +2730,7 @@ const PagesOffice = {
                         <td>${fmtDate(r.started_at)}</td>
                         <td><b>${sentN}</b> / ${tgtN}</td>
                         <td>${r.users_used || 0} user(s) <span style="color:var(--text-muted);">(≤${r.max_per_user}/u)</span></td>
-                        <td class="mono">${esc(r.winning_domain || "—")}</td>
+                        <td class="mono">${esc(r.winning_domain || "—")}${r.winning_lane === "backup" ? ` <span class="badge badge-amber" style="font-size:9.5px;padding:1px 5px;" title="${esc(r.winning_mailbox_label || "Backup Lane")}">Backup</span>` : ""}</td>
                         <td>${atts.length} attempt(s)</td>
                         <td>${stBadge}</td>
                         <td><button type="button" class="btn btn-ghost btn-sm aw-inspect-run" data-rid="${r.id}">Inspect Gate Log</button></td>
@@ -2973,6 +3035,8 @@ const PagesOffice = {
     }).catch(() => {});
     document.getElementById("aw-mb-all").onclick = () => document.querySelectorAll(".aw-mb-cb").forEach((c) => c.checked = true);
     document.getElementById("aw-mb-none").onclick = () => document.querySelectorAll(".aw-mb-cb").forEach((c) => c.checked = false);
+    const bmbNone = document.getElementById("aw-bmb-none");
+    if (bmbNone) bmbNone.onclick = () => document.querySelectorAll(".aw-bmb-cb").forEach((c) => c.checked = false);
     document.getElementById("aw-dom-all").onclick = () => {
       loadedAccountDomains.forEach((d) => selDomSet.add(String(d.domain || "").toLowerCase()));
       renderDomainPoolList();
@@ -2993,6 +3057,8 @@ const PagesOffice = {
       enabled: document.getElementById("aw-enabled").checked,
       warmup_list_id: Number(document.getElementById("aw-list").value || 0) || null,
       test_mailbox_ids: Array.from(document.querySelectorAll(".aw-mb-cb:checked")).map((c) => Number(c.value)),
+      backup_warmup_list_id: Number(document.getElementById("aw-backup-list")?.value || 0) || null,
+      backup_test_mailbox_ids: Array.from(document.querySelectorAll(".aw-bmb-cb:checked")).map((c) => Number(c.value)),
       server_ids: Array.from(document.querySelectorAll(".aw-srv-cb:checked")).map((c) => Number(c.value)),
       domain_pool: Array.from(selDomSet),
       user_mode: document.getElementById("aw-user-mode").value,
@@ -3012,8 +3078,11 @@ const PagesOffice = {
       regen_subject: document.getElementById("aw-regen-subj").checked,
       regen_from: document.getElementById("aw-regen-from").checked,
       regen_domain: document.getElementById("aw-regen-domain").checked,
-      max_inbox_attempts: Number(document.getElementById("aw-max-att").value || 6),
-      inbox_wait_seconds: Number(document.getElementById("aw-wait-sec").value || 22),
+      max_inbox_attempts: Number(document.getElementById("aw-max-att").value || 5),
+      stage_max_attempts: Number(document.getElementById("aw-max-att").value || 5),
+      high_vol_threshold: Number(document.getElementById("aw-hi-thresh")?.value || 1000),
+      high_vol_max_attempts: Number(document.getElementById("aw-hi-max")?.value || 10),
+      inbox_wait_seconds: Number(document.getElementById("aw-wait-sec").value || 60),
       reset_day: document.getElementById("aw-reset-day").checked,
       from_name: document.getElementById("aw-from-name").value.trim(),
       subject_template: document.getElementById("aw-subj").value.trim(),
@@ -3026,15 +3095,19 @@ const PagesOffice = {
       if (!atts || !atts.length) return "";
       return `
         <div class="table-wrap"><table style="font-size:11.5px;">
-          <thead><tr><th>#</th><th>Time</th><th>Action</th><th>Domain / User</th><th>Subject</th><th>Placement</th><th>Details</th></tr></thead>
+          <thead><tr><th>#</th><th>Lane / Stage</th><th>Time</th><th>Action</th><th>Domain / User</th><th>Subject / From</th><th>Placement</th><th>Details</th></tr></thead>
           <tbody>
             ${atts.map((a) => `
               <tr>
                 <td><b>#${a.attempt}</b></td>
+                <td>
+                  ${a.lane ? `<span class="badge ${a.lane === "Backup" ? "badge-amber" : "badge-blue"}" style="font-size:9.5px;padding:1px 5px;">${esc(a.lane)}</span>` : ""}
+                  ${a.stage ? `<div style="font-size:10.5px;font-weight:700;margin-top:2px;">${esc(a.stage)}</div>` : ""}
+                </td>
                 <td class="mono">${esc(a.ts || "")}</td>
                 <td>${esc(a.action || "")}</td>
                 <td class="mono"><b>${esc(a.domain || "")}</b><div style="color:var(--text-muted);font-size:10.5px;">${esc(a.smtp_user || "")}</div></td>
-                <td>${esc(a.subject || "")}</td>
+                <td>${esc(a.subject || "")}${a.from_name ? `<div style="color:var(--text-muted);font-size:10.5px;">From: ${esc(a.from_name)}</div>` : ""}</td>
                 <td>${a.passed ? `<span class="badge badge-green">INBOX ✓</span>` : (a.placement === "spam" ? `<span class="badge badge-red">SPAM</span>` : `<span class="badge badge-amber">${esc(a.placement || "wait")}</span>`)}</td>
                 <td>${esc(a.details || "")}</td>
               </tr>

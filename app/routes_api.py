@@ -3021,12 +3021,25 @@ def api_office_auto_warmup_run_now(config_id: int):
 @api_bp.post("/office/auto-warmup/configs/<int:config_id>/reset-burned")
 @login_required
 def api_office_auto_warmup_reset_burned(config_id: int):
+    data = request.get_json(silent=True) or {}
+    mb_key = str(data.get("mailbox_id") or "").strip()
     with get_app_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE office_auto_warmup_configs SET burned_domains = '[]'::jsonb, updated_at = NOW() WHERE id = %s",
-                (config_id,),
-            )
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            if mb_key:
+                cur.execute("SELECT burned_domains_by_mailbox FROM office_auto_warmup_configs WHERE id = %s", (config_id,))
+                row = cur.fetchone() or {}
+                by_mb = dict(row.get("burned_domains_by_mailbox") or {})
+                by_mb.pop(mb_key, None)
+                flat = sorted({d for lst in by_mb.values() if isinstance(lst, list) for d in lst if str(d).strip()})
+                cur.execute(
+                    "UPDATE office_auto_warmup_configs SET burned_domains_by_mailbox = %s, burned_domains = %s, updated_at = NOW() WHERE id = %s",
+                    (psycopg2.extras.Json(by_mb), psycopg2.extras.Json(flat), config_id),
+                )
+            else:
+                cur.execute(
+                    "UPDATE office_auto_warmup_configs SET burned_domains = '[]'::jsonb, burned_domains_by_mailbox = '{}'::jsonb, updated_at = NOW() WHERE id = %s",
+                    (config_id,),
+                )
     return jsonify({"ok": True})
 
 
@@ -3036,7 +3049,11 @@ def api_office_auto_warmup_unburn_domain(config_id: int):
     from app.office_auto_warmup import unburn_single_domain
 
     data = request.get_json(silent=True) or {}
-    res = unburn_single_domain(config_id, str(data.get("domain") or ""))
+    res = unburn_single_domain(
+        config_id,
+        str(data.get("domain") or ""),
+        mailbox_id=str(data.get("mailbox_id") or "").strip() or None,
+    )
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -3052,12 +3069,30 @@ def api_office_auto_warmup_stop_run(run_id: int):
 @api_bp.post("/office/auto-warmup/configs/<int:config_id>/reset-burned-bodies")
 @login_required
 def api_office_auto_warmup_reset_burned_bodies(config_id: int):
+    data = request.get_json(silent=True) or {}
+    mb_key = str(data.get("mailbox_id") or "").strip()
     with get_app_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE office_auto_warmup_configs SET burned_bodies = '[]'::jsonb, updated_at = NOW() WHERE id = %s",
-                (config_id,),
-            )
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            if mb_key:
+                cur.execute("SELECT burned_bodies_by_mailbox FROM office_auto_warmup_configs WHERE id = %s", (config_id,))
+                row = cur.fetchone() or {}
+                by_mb = dict(row.get("burned_bodies_by_mailbox") or {})
+                by_mb.pop(mb_key, None)
+                flat_map = {}
+                for lst in by_mb.values():
+                    if isinstance(lst, list):
+                        for item in lst:
+                            if isinstance(item, dict) and item.get("hash"):
+                                flat_map[str(item["hash"])] = item
+                cur.execute(
+                    "UPDATE office_auto_warmup_configs SET burned_bodies_by_mailbox = %s, burned_bodies = %s, updated_at = NOW() WHERE id = %s",
+                    (psycopg2.extras.Json(by_mb), psycopg2.extras.Json(list(flat_map.values())), config_id),
+                )
+            else:
+                cur.execute(
+                    "UPDATE office_auto_warmup_configs SET burned_bodies = '[]'::jsonb, burned_bodies_by_mailbox = '{}'::jsonb, updated_at = NOW() WHERE id = %s",
+                    (config_id,),
+                )
     return jsonify({"ok": True})
 
 

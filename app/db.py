@@ -527,10 +527,17 @@ CREATE TABLE IF NOT EXISTS office_auto_warmup_configs (
     regen_subject BOOLEAN NOT NULL DEFAULT TRUE,
     regen_from BOOLEAN NOT NULL DEFAULT TRUE,
     regen_domain BOOLEAN NOT NULL DEFAULT TRUE,
-    max_inbox_attempts INTEGER NOT NULL DEFAULT 6,
-    inbox_wait_seconds INTEGER NOT NULL DEFAULT 22,
+    max_inbox_attempts INTEGER NOT NULL DEFAULT 5,
+    inbox_wait_seconds INTEGER NOT NULL DEFAULT 60,
+    backup_warmup_list_id INTEGER REFERENCES office_warmup_lists(id) ON DELETE SET NULL,
+    backup_test_mailbox_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    stage_max_attempts INTEGER NOT NULL DEFAULT 5,
+    high_vol_threshold INTEGER NOT NULL DEFAULT 1000,
+    high_vol_max_attempts INTEGER NOT NULL DEFAULT 10,
     burned_domains JSONB NOT NULL DEFAULT '[]'::jsonb,
     burned_bodies JSONB NOT NULL DEFAULT '[]'::jsonb,
+    burned_domains_by_mailbox JSONB NOT NULL DEFAULT '{}'::jsonb,
+    burned_bodies_by_mailbox JSONB NOT NULL DEFAULT '{}'::jsonb,
     last_winning_body TEXT NOT NULL DEFAULT '',
     from_name VARCHAR(200) NOT NULL DEFAULT '',
     subject_template VARCHAR(500) NOT NULL DEFAULT 'Quick update [un_4]',
@@ -565,6 +572,9 @@ CREATE TABLE IF NOT EXISTS office_auto_warmup_runs (
     winning_user VARCHAR(255) NOT NULL DEFAULT '',
     winning_from VARCHAR(255) NOT NULL DEFAULT '',
     winning_subject VARCHAR(500) NOT NULL DEFAULT '',
+    winning_lane VARCHAR(30) NOT NULL DEFAULT 'primary',
+    winning_list_id INTEGER,
+    winning_mailbox_label VARCHAR(255) NOT NULL DEFAULT '',
     inbox_attempts_json JSONB NOT NULL DEFAULT '[]'::jsonb,
     error_text TEXT NOT NULL DEFAULT '',
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -625,6 +635,22 @@ def init_db() -> None:
             cur.execute(SCHEMA_SQL)
             cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS burned_bodies JSONB NOT NULL DEFAULT '[]'::jsonb")
             cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS last_winning_body TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS backup_warmup_list_id INTEGER REFERENCES office_warmup_lists(id) ON DELETE SET NULL")
+            cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS backup_test_mailbox_ids JSONB NOT NULL DEFAULT '[]'::jsonb")
+            cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS stage_max_attempts INTEGER NOT NULL DEFAULT 5")
+            cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS high_vol_threshold INTEGER NOT NULL DEFAULT 1000")
+            cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS high_vol_max_attempts INTEGER NOT NULL DEFAULT 10")
+            cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS burned_domains_by_mailbox JSONB NOT NULL DEFAULT '{}'::jsonb")
+            cur.execute("ALTER TABLE office_auto_warmup_configs ADD COLUMN IF NOT EXISTS burned_bodies_by_mailbox JSONB NOT NULL DEFAULT '{}'::jsonb")
+            cur.execute("ALTER TABLE office_auto_warmup_configs ALTER COLUMN inbox_wait_seconds SET DEFAULT 60")
+            cur.execute("ALTER TABLE office_auto_warmup_runs ADD COLUMN IF NOT EXISTS winning_lane VARCHAR(30) NOT NULL DEFAULT 'primary'")
+            cur.execute("ALTER TABLE office_auto_warmup_runs ADD COLUMN IF NOT EXISTS winning_list_id INTEGER")
+            cur.execute("ALTER TABLE office_auto_warmup_runs ADD COLUMN IF NOT EXISTS winning_mailbox_label VARCHAR(255) NOT NULL DEFAULT ''")
+            # One-time upgrade of old default 22s IMAP wait -> 60s
+            cur.execute("SELECT key FROM app_settings WHERE key = 'auto_warmup_wait60_migrated'")
+            if not cur.fetchone():
+                cur.execute("UPDATE office_auto_warmup_configs SET inbox_wait_seconds = 60 WHERE inbox_wait_seconds = 22")
+                cur.execute("INSERT INTO app_settings (key, value_json) VALUES ('auto_warmup_wait60_migrated', 'true'::jsonb) ON CONFLICT (key) DO NOTHING")
 
             # Seed initial admin if none exists
             cur.execute("SELECT COUNT(*) FROM app_users")

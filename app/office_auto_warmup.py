@@ -103,6 +103,17 @@ _WARMUP_BODIES = [
     "Hello,\n\nDropping a quick line to confirm we are still on track for the upcoming milestone. Looking forward to catching up soon.\n\nBest regards,",
 ]
 
+_NEUTRAL_PROBE_SUBJECTS = [
+    "Hello", "Hi", "Quick note", "Checking in", "Hey there", "Brief note", "Good day", "Hi there",
+]
+
+_NEUTRAL_PROBE_BODIES = [
+    "Hi,",
+    "Hello,",
+    "Hey there.",
+    "Quick hello.",
+]
+
 _DEFAULT_HEADER = (
     "From: [from_name] <[custom_domain]>\n"
     "To: <[email]>\n"
@@ -155,9 +166,13 @@ def list_auto_warmup_configs() -> list[dict[str, Any]]:
                 SELECT c.*,
                        wl.name AS warmup_list_name,
                        wl.email_count AS warmup_list_count,
-                       wl.last_offset AS warmup_list_offset
+                       wl.last_offset AS warmup_list_offset,
+                       bwl.name AS backup_warmup_list_name,
+                       bwl.email_count AS backup_warmup_list_count,
+                       bwl.last_offset AS backup_warmup_list_offset
                 FROM office_auto_warmup_configs c
                 LEFT JOIN office_warmup_lists wl ON wl.id = c.warmup_list_id
+                LEFT JOIN office_warmup_lists bwl ON bwl.id = c.backup_warmup_list_id
                 ORDER BY c.id ASC
                 """
             )
@@ -179,9 +194,13 @@ def get_auto_warmup_config(account_id: int) -> dict[str, Any] | None:
                 SELECT c.*,
                        wl.name AS warmup_list_name,
                        wl.email_count AS warmup_list_count,
-                       wl.last_offset AS warmup_list_offset
+                       wl.last_offset AS warmup_list_offset,
+                       bwl.name AS backup_warmup_list_name,
+                       bwl.email_count AS backup_warmup_list_count,
+                       bwl.last_offset AS backup_warmup_list_offset
                 FROM office_auto_warmup_configs c
                 LEFT JOIN office_warmup_lists wl ON wl.id = c.warmup_list_id
+                LEFT JOIN office_warmup_lists bwl ON bwl.id = c.backup_warmup_list_id
                 WHERE c.account_id = %s
                 """,
                 (int(account_id),),
@@ -208,6 +227,8 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
 
     warmup_list_id = int(data.get("warmup_list_id") or 0) or None
     test_mailbox_ids = [int(x) for x in (data.get("test_mailbox_ids") or []) if str(x).isdigit()]
+    backup_warmup_list_id = int(data.get("backup_warmup_list_id") or 0) or None
+    backup_test_mailbox_ids = [int(x) for x in (data.get("backup_test_mailbox_ids") or []) if str(x).isdigit()]
     server_ids = [int(x) for x in (data.get("server_ids") or []) if str(x).isdigit()]
     domain_pool = sorted({str(d).strip().lower() for d in (data.get("domain_pool") or []) if str(d).strip()})
 
@@ -237,8 +258,11 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
     regen_subject = bool(data.get("regen_subject", True))
     regen_from = bool(data.get("regen_from", True))
     regen_domain = bool(data.get("regen_domain", True))
-    max_inbox_attempts = max(1, min(int(data.get("max_inbox_attempts") or 6), 15))
-    inbox_wait_seconds = max(10, min(int(data.get("inbox_wait_seconds") or 22), 90))
+    stage_max_attempts = max(1, min(int(data.get("stage_max_attempts") or data.get("max_inbox_attempts") or 5), 25))
+    high_vol_threshold = max(100, min(int(data.get("high_vol_threshold") or 1000), 100000))
+    high_vol_max_attempts = max(stage_max_attempts, min(int(data.get("high_vol_max_attempts") or 10), 30))
+    max_inbox_attempts = stage_max_attempts
+    inbox_wait_seconds = max(10, min(int(data.get("inbox_wait_seconds") or 60), 180))
 
     enabled = bool(data.get("enabled", False))
     from_name = str(data.get("from_name") or "").strip()[:200]
@@ -286,22 +310,26 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
                 """
                 INSERT INTO office_auto_warmup_configs (
                     account_id, account_name, enabled, status, warmup_list_id,
-                    test_mailbox_ids, server_ids, domain_pool,
+                    test_mailbox_ids, backup_warmup_list_id, backup_test_mailbox_ids,
+                    server_ids, domain_pool,
                     user_mode, cleanup_old_users, max_emails_per_user, sku_id, distribute_mode,
                     start_volume, ramp_mode, ramp_step, ramp_multiplier, max_daily_volume,
                     target_days, delay_seconds, run_hour_utc,
                     require_inbox_before_send, regen_body, regen_subject, regen_from, regen_domain,
-                    max_inbox_attempts, inbox_wait_seconds,
+                    max_inbox_attempts, stage_max_attempts, high_vol_threshold, high_vol_max_attempts,
+                    inbox_wait_seconds,
                     from_name, subject_template, body_template, body_mode, header_format,
                     updated_at
                 ) VALUES (
                     %s, %s, %s, %s, %s,
                     %s, %s, %s,
+                    %s, %s,
                     %s, %s, %s, %s, %s,
                     %s, %s, %s, %s, %s,
                     %s, %s, %s,
                     %s, %s, %s, %s, %s,
-                    %s, %s,
+                    %s, %s, %s, %s,
+                    %s,
                     %s, %s, %s, %s, %s,
                     NOW()
                 )
@@ -311,6 +339,8 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
                     status = EXCLUDED.status,
                     warmup_list_id = EXCLUDED.warmup_list_id,
                     test_mailbox_ids = EXCLUDED.test_mailbox_ids,
+                    backup_warmup_list_id = EXCLUDED.backup_warmup_list_id,
+                    backup_test_mailbox_ids = EXCLUDED.backup_test_mailbox_ids,
                     server_ids = EXCLUDED.server_ids,
                     domain_pool = EXCLUDED.domain_pool,
                     user_mode = EXCLUDED.user_mode,
@@ -332,6 +362,9 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
                     regen_from = EXCLUDED.regen_from,
                     regen_domain = EXCLUDED.regen_domain,
                     max_inbox_attempts = EXCLUDED.max_inbox_attempts,
+                    stage_max_attempts = EXCLUDED.stage_max_attempts,
+                    high_vol_threshold = EXCLUDED.high_vol_threshold,
+                    high_vol_max_attempts = EXCLUDED.high_vol_max_attempts,
                     inbox_wait_seconds = EXCLUDED.inbox_wait_seconds,
                     from_name = EXCLUDED.from_name,
                     subject_template = EXCLUDED.subject_template,
@@ -340,7 +373,9 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
                     header_format = EXCLUDED.header_format,
                     current_day = CASE WHEN %s THEN 0 ELSE office_auto_warmup_configs.current_day END,
                     burned_domains = CASE WHEN %s THEN '[]'::jsonb ELSE office_auto_warmup_configs.burned_domains END,
+                    burned_domains_by_mailbox = CASE WHEN %s THEN '{}'::jsonb ELSE office_auto_warmup_configs.burned_domains_by_mailbox END,
                     burned_bodies = CASE WHEN %s THEN '[]'::jsonb ELSE office_auto_warmup_configs.burned_bodies END,
+                    burned_bodies_by_mailbox = CASE WHEN %s THEN '{}'::jsonb ELSE office_auto_warmup_configs.burned_bodies_by_mailbox END,
                     updated_at = NOW()
                 RETURNING *
                 """,
@@ -351,6 +386,8 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
                     next_status,
                     warmup_list_id,
                     psycopg2.extras.Json(test_mailbox_ids),
+                    backup_warmup_list_id,
+                    psycopg2.extras.Json(backup_test_mailbox_ids),
                     psycopg2.extras.Json(server_ids),
                     psycopg2.extras.Json(domain_pool),
                     user_mode,
@@ -372,6 +409,9 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
                     regen_from,
                     regen_domain,
                     max_inbox_attempts,
+                    stage_max_attempts,
+                    high_vol_threshold,
+                    high_vol_max_attempts,
                     inbox_wait_seconds,
                     from_name,
                     subject_tpl,
@@ -380,6 +420,8 @@ def save_auto_warmup_config(data: dict[str, Any]) -> dict[str, Any]:
                     header_format,
                     reset_day,
                     reset_burned,
+                    reset_burned,
+                    reset_burned_bodies,
                     reset_burned_bodies,
                 ),
             )
@@ -415,6 +457,8 @@ def continue_auto_warmup(account_id: int, data: dict[str, Any]) -> dict[str, Any
         "enabled": True,
         "warmup_list_id": existing.get("warmup_list_id"),
         "test_mailbox_ids": existing.get("test_mailbox_ids") or [],
+        "backup_warmup_list_id": existing.get("backup_warmup_list_id"),
+        "backup_test_mailbox_ids": existing.get("backup_test_mailbox_ids") or [],
         "server_ids": existing.get("server_ids") or [],
         "domain_pool": existing.get("domain_pool") or [],
         "user_mode": existing.get("user_mode") or "create_fresh",
@@ -435,8 +479,11 @@ def continue_auto_warmup(account_id: int, data: dict[str, Any]) -> dict[str, Any
         "regen_subject": existing.get("regen_subject", True),
         "regen_from": existing.get("regen_from", True),
         "regen_domain": existing.get("regen_domain", True),
-        "max_inbox_attempts": existing.get("max_inbox_attempts") or 6,
-        "inbox_wait_seconds": existing.get("inbox_wait_seconds") or 22,
+        "max_inbox_attempts": existing.get("stage_max_attempts") or existing.get("max_inbox_attempts") or 5,
+        "stage_max_attempts": existing.get("stage_max_attempts") or 5,
+        "high_vol_threshold": existing.get("high_vol_threshold") or 1000,
+        "high_vol_max_attempts": existing.get("high_vol_max_attempts") or 10,
+        "inbox_wait_seconds": existing.get("inbox_wait_seconds") or 60,
         "from_name": existing.get("from_name") or "",
         "subject_template": existing.get("subject_template") or "Quick check-in [un_4]",
         "body_template": existing.get("body_template") or "Hi,\n\nHope your week is going smoothly. Just sharing a quick note to stay in touch.\n\nBest regards,",
@@ -445,12 +492,14 @@ def continue_auto_warmup(account_id: int, data: dict[str, Any]) -> dict[str, Any
     }
 
     overridable = (
-        "warmup_list_id", "test_mailbox_ids", "server_ids", "domain_pool",
+        "warmup_list_id", "test_mailbox_ids", "backup_warmup_list_id", "backup_test_mailbox_ids",
+        "server_ids", "domain_pool",
         "user_mode", "cleanup_old_users", "max_emails_per_user", "sku_id", "distribute_mode",
         "start_volume", "ramp_mode", "ramp_step", "ramp_multiplier", "max_daily_volume",
         "target_days", "delay_seconds", "run_hour_utc",
         "require_inbox_before_send", "regen_body", "regen_subject", "regen_from", "regen_domain",
-        "max_inbox_attempts", "inbox_wait_seconds",
+        "max_inbox_attempts", "stage_max_attempts", "high_vol_threshold", "high_vol_max_attempts",
+        "inbox_wait_seconds",
         "from_name", "subject_template", "body_template", "body_mode", "header_format",
     )
     for k in overridable:
@@ -555,28 +604,46 @@ def stop_auto_warmup_run(run_id: int) -> dict[str, Any]:
     return {"ok": True, "run_id": int(run_id), "status": "cancelled"}
 
 
-def unburn_single_domain(config_id: int, domain: str) -> dict[str, Any]:
-    """Remove a single domain from burned_domains JSONB list on an auto-warmup config."""
+def unburn_single_domain(config_id: int, domain: str, *, mailbox_id: str | None = None) -> dict[str, Any]:
+    """Remove a single domain from per-mailbox and flat burned_domains on an auto-warmup config."""
     dom_low = str(domain or "").strip().lower()
     if not dom_low:
         return {"ok": False, "error": "Domain is required"}
+    mb_key = str(mailbox_id or "").strip()
     with get_app_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT id, burned_domains FROM office_auto_warmup_configs WHERE id = %s", (int(config_id),))
+            cur.execute(
+                "SELECT id, burned_domains, burned_domains_by_mailbox FROM office_auto_warmup_configs WHERE id = %s",
+                (int(config_id),),
+            )
             row = cur.fetchone()
             if not row:
                 return {"ok": False, "error": "Auto warmup config not found"}
-            cur_list = [str(d).strip().lower() for d in (row.get("burned_domains") or []) if str(d).strip()]
-            new_list = sorted({d for d in cur_list if d != dom_low})
+            by_mb_raw = row.get("burned_domains_by_mailbox") or {}
+            by_mb: dict[str, list[str]] = {}
+            if isinstance(by_mb_raw, dict):
+                for k, v in by_mb_raw.items():
+                    lst = [str(d).strip().lower() for d in (v or []) if str(d).strip()]
+                    if not mb_key or str(k) == mb_key:
+                        lst = sorted({d for d in lst if d != dom_low})
+                    if lst:
+                        by_mb[str(k)] = lst
+            if by_mb:
+                new_list = sorted({d for lst in by_mb.values() for d in lst})
+            else:
+                cur_list = [str(d).strip().lower() for d in (row.get("burned_domains") or []) if str(d).strip()]
+                new_list = sorted({d for d in cur_list if d != dom_low})
             cur.execute(
                 """
                 UPDATE office_auto_warmup_configs
-                SET burned_domains = %s, updated_at = NOW()
+                SET burned_domains = %s,
+                    burned_domains_by_mailbox = %s,
+                    updated_at = NOW()
                 WHERE id = %s
                 """,
-                (psycopg2.extras.Json(new_list), int(config_id)),
+                (psycopg2.extras.Json(new_list), psycopg2.extras.Json(by_mb), int(config_id)),
             )
-    return {"ok": True, "domain": dom_low, "burned_domains": new_list}
+    return {"ok": True, "domain": dom_low, "burned_domains": new_list, "burned_domains_by_mailbox": by_mb}
 
 
 def _update_run(run_id: int, **fields: Any) -> None:
@@ -644,14 +711,98 @@ def _pick_fresh_variant(pool: list[str], used: set[str]) -> str:
     return choice
 
 
-def _pick_fresh_body(pool: list[str], burned_fps: set[str], used_fps: set[str]) -> str:
-    """Pick a body that is NEITHER permanently burned as spam NOR already tried in this cycle."""
+def _load_burned_domains_by_mb(cfg: dict[str, Any], primary_mb_ids: list[int]) -> dict[str, set[str]]:
+    """Load permanent per-mailbox burned domains map {mb_id_str: set(domains)}.
+
+    Backward-compat: if burned_domains_by_mailbox is empty and legacy burned_domains has entries,
+    seed them onto the Primary mailbox ID(s) so Primary history is preserved while Backup starts clean.
+    """
+    out: dict[str, set[str]] = {}
+    raw = cfg.get("burned_domains_by_mailbox")
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if isinstance(v, list):
+                doms = {str(d).strip().lower() for d in v if str(d).strip()}
+                if doms:
+                    out[str(k)] = doms
+    if not out:
+        legacy = {str(d).strip().lower() for d in (cfg.get("burned_domains") or []) if str(d).strip()}
+        if legacy:
+            keys = [str(int(m)) for m in (primary_mb_ids or [])] or ["primary"]
+            for k in keys:
+                out[k] = set(legacy)
+    return out
+
+
+def _load_burned_bodies_by_mb(cfg: dict[str, Any], primary_mb_ids: list[int]) -> dict[str, dict[str, dict[str, str]]]:
+    """Load permanent per-mailbox burned bodies map {mb_id_str: {hash: {hash, preview, burned_at}}}."""
+    out: dict[str, dict[str, dict[str, str]]] = {}
+    raw = cfg.get("burned_bodies_by_mailbox")
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            parsed = _parse_burned_bodies(v)
+            if parsed:
+                out[str(k)] = parsed
+    if not out:
+        legacy = _parse_burned_bodies(cfg.get("burned_bodies"))
+        if legacy:
+            keys = [str(int(m)) for m in (primary_mb_ids or [])] or ["primary"]
+            for k in keys:
+                out[k] = {h: dict(item) for h, item in legacy.items()}
+    return out
+
+
+def _spam_mailbox_keys(probe: dict[str, Any], lane_mbs: list[dict[str, Any]]) -> list[str]:
+    """Return mailbox ID keys that confirmed SPAM in a probe (only burns where SPAM actually occurred)."""
+    spam_keys: list[str] = []
+    for pm in (probe.get("per_mailbox") or []):
+        if pm.get("status") == "delivered_spam":
+            mid = pm.get("mailbox_id")
+            if mid is not None and str(mid).isdigit():
+                k = str(int(mid))
+                if k not in spam_keys:
+                    spam_keys.append(k)
+            else:
+                em = str(pm.get("mailbox") or "").strip().lower()
+                for mb in lane_mbs:
+                    if str(mb.get("email") or "").strip().lower() == em and mb.get("id"):
+                        k = str(int(mb["id"]))
+                        if k not in spam_keys:
+                            spam_keys.append(k)
+    if not spam_keys and probe.get("placement") == "spam":
+        spam_keys = [str(int(mb["id"])) for mb in lane_mbs if mb.get("id")] or ["primary"]
+    return spam_keys
+
+
+def _serialize_burned_domains(by_mb: dict[str, set[str]]) -> tuple[dict[str, list[str]], list[str]]:
+    mb_json: dict[str, list[str]] = {}
+    flat: set[str] = set()
+    for k, doms in (by_mb or {}).items():
+        clean = sorted({str(d).strip().lower() for d in (doms or []) if str(d).strip()})
+        if clean:
+            mb_json[str(k)] = clean
+            flat.update(clean)
+    return mb_json, sorted(flat)
+
+
+def _serialize_burned_bodies(by_mb: dict[str, dict[str, dict[str, str]]]) -> tuple[dict[str, list[dict[str, str]]], list[dict[str, str]]]:
+    mb_json: dict[str, list[dict[str, str]]] = {}
+    flat_map: dict[str, dict[str, str]] = {}
+    for k, bmap in (by_mb or {}).items():
+        if bmap:
+            items = list(bmap.values())
+            mb_json[str(k)] = items
+            for h, it in bmap.items():
+                flat_map[h] = it
+    return mb_json, list(flat_map.values())
+
+
+def _pick_fresh_body(pool: list[str], burned_fps: set[str], used_fps: set[str]) -> str | None:
+    """Pick a body that is NEITHER permanently burned as spam for this mailbox NOR already tried."""
     clean = [b for b in pool if _body_fp(b) not in burned_fps and _body_fp(b) not in used_fps]
-    if clean:
-        choice = random.choice(clean)
-    else:
-        not_burned = [b for b in pool if _body_fp(b) not in burned_fps]
-        choice = random.choice(not_burned) if not_burned else random.choice(pool)
+    if not clean:
+        return None
+    choice = random.choice(clean)
     used_fps.add(_body_fp(choice))
     return choice
 
@@ -750,6 +901,7 @@ def _probe_sender_inbox(
                 out = verify_mailbox_deliveries(mb, [tgt])
                 if uid in out:
                     resolved[uid] = {
+                        "mailbox_id": mb.get("id"),
                         "mailbox": mb.get("email"),
                         "status": out[uid].get("status"),
                         "folder": out[uid].get("folder"),
@@ -895,8 +1047,8 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
             except Exception as exc:
                 log.warning("Auto warmup pre-cycle cleanup warning for acc %s: %s", account_id, exc)
 
-        # 2. Build available verified domain pool (excluding previously burned spam domains unless none left)
-        _update_run(run_id, stage="Loading verified domains on Office account…", percent=10)
+        # 2. Build verified domain pool + permanent per-mailbox burn memory (NEVER auto-reset!)
+        _update_run(run_id, stage="Loading verified domains & per-mailbox burn memory…", percent=10)
         cfg_domains = [str(d).strip().lower() for d in (cfg.get("domain_pool") or []) if str(d).strip()]
         if not cfg_domains:
             live_doms = list_office_domains(account_id, verified_only=True)
@@ -914,251 +1066,497 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
         if not cfg_domains:
             raise ValueError("No verified domains found on this Office 365 account.")
 
-        burned_set = {str(d).strip().lower() for d in (cfg.get("burned_domains") or []) if str(d).strip()}
-        candidate_domains = [d for d in cfg_domains if d not in burned_set]
-        if not candidate_domains:
-            # All domains were previously burned — reset pool so we can re-probe cleanly
-            candidate_domains = list(cfg_domains)
-            burned_set.clear()
-        random.shuffle(candidate_domains)
-
-        # Content state (starts with configured template, skips permanently burned spam bodies — NEVER burns subjects!)
         require_inbox = bool(cfg.get("require_inbox_before_send", True))
         regen_body = bool(cfg.get("regen_body", True))
         regen_subject = bool(cfg.get("regen_subject", True))
         regen_from = bool(cfg.get("regen_from", True))
         regen_domain = bool(cfg.get("regen_domain", True))
 
-        burned_body_map = _parse_burned_bodies(cfg.get("burned_bodies"))
-        burned_body_fps: set[str] = set(burned_body_map.keys())
-        used_body_fps: set[str] = set()
+        primary_mb_ids = [int(x) for x in (cfg.get("test_mailbox_ids") or []) if str(x).isdigit()]
+        backup_mb_ids = [int(x) for x in (cfg.get("backup_test_mailbox_ids") or []) if str(x).isdigit()]
+        backup_list_id = int(cfg.get("backup_warmup_list_id") or 0) or None
 
-        cur_from = str(cfg.get("from_name") or "").strip()
-        cur_subj = str(cfg.get("subject_template") or "Quick update [un_4]").strip()
-        cur_body = str(cfg.get("body_template") or "Hello,\n\nSharing a brief update for our thread.\n\nBest regards,")
+        burned_doms_by_mb = _load_burned_domains_by_mb(cfg, primary_mb_ids)
+        burned_bodies_by_mb = _load_burned_bodies_by_mb(cfg, primary_mb_ids)
+
+        base_from = str(cfg.get("from_name") or "").strip()
+        base_subj = str(cfg.get("subject_template") or "Quick update [un_4]").strip()
+        base_body = str(cfg.get("body_template") or "Hello,\n\nSharing a brief update for our thread.\n\nBest regards,")
         last_win_body = str(cfg.get("last_winning_body") or "").strip()
-        # If configured base body was previously burned as spam, start with last winning INBOX body or a fresh non-burned body!
-        if cur_body and _body_fp(cur_body) in burned_body_fps:
-            if last_win_body and _body_fp(last_win_body) not in burned_body_fps:
-                cur_body = last_win_body
-            elif regen_body:
-                cur_body = _pick_fresh_body(_WARMUP_BODIES, burned_body_fps, used_body_fps)
         cur_body_mode = str(cfg.get("body_mode") or "text").strip().lower()
         cur_header = str(cfg.get("header_format") or "").strip() or _DEFAULT_HEADER
 
-        used_froms: set[str] = {cur_from} if cur_from else set()
-        used_subjs: set[str] = {cur_subj} if cur_subj else set()
-        if cur_body:
-            used_body_fps.add(_body_fp(cur_body))
-        winning_body = ""
-        max_attempts = max(1, int(cfg.get("max_inbox_attempts") or 6))
-        wait_sec = max(10, int(cfg.get("inbox_wait_seconds") or 22))
+        # Dynamic per-stage attempt cap: 5 normally, 10 when target_vol > high_vol_threshold (default 1000)
+        base_stage_cap = max(1, min(int(cfg.get("stage_max_attempts") or cfg.get("max_inbox_attempts") or 5), 25))
+        hi_vol_thresh = max(100, int(cfg.get("high_vol_threshold") or 1000))
+        hi_stage_cap = max(base_stage_cap, min(int(cfg.get("high_vol_max_attempts") or 10), 30))
+        stage_cap = hi_stage_cap if target_vol > hi_vol_thresh else base_stage_cap
+        wait_sec = max(10, min(int(cfg.get("inbox_wait_seconds") or 60), 180))
 
-        test_mbs = _load_test_mailboxes(cfg.get("test_mailbox_ids") or [])
-        if require_inbox and not test_mbs:
+        primary_mbs = _load_test_mailboxes(primary_mb_ids)
+        backup_mbs = _load_test_mailboxes(backup_mb_ids) if backup_mb_ids else []
+        if require_inbox and not primary_mbs and not backup_mbs:
             raise ValueError("Pre-Warmup Inbox Check is enabled, but no saved Test Mailbox is selected.")
+
+        lanes: list[dict[str, Any]] = []
+        if primary_mbs:
+            lanes.append({
+                "key": "primary",
+                "label": "Primary",
+                "mailboxes": primary_mbs,
+                "list_id": warmup_list_id,
+                "mb_label": ", ".join(str(m.get("email") or "") for m in primary_mbs[:2]),
+            })
+        if backup_mbs:
+            lanes.append({
+                "key": "backup",
+                "label": "Backup",
+                "mailboxes": backup_mbs,
+                "list_id": backup_list_id or warmup_list_id,
+                "mb_label": ", ".join(str(m.get("email") or "") for m in backup_mbs[:2]),
+            })
 
         total_users_created = 0
         attempts_log: list[dict[str, Any]] = []
         winning_domain = ""
         winning_senders: list[dict[str, Any]] = []
+        winning_body = ""
+        winning_lane = "primary"
+        winning_mailbox_label = lanes[0]["mb_label"] if lanes else ""
+        active_warmup_list_id = warmup_list_id
+        cur_from = base_from
+        cur_subj = base_subj
+        cur_body = base_body
+        burned_set: set[str] = set()
 
-        # 3. Pre-Warmup Inbox Gate + Auto-Regeneration Loop
+        # 3. Scientific 4-Stage Isolation Gate per Lane (Primary -> Backup):
+        #    Stage 1: Domain (minimal neutral probe) -> Stage 2: Body -> Stage 3: Subject -> Stage 4: From Name
+        #    Stops immediately on 1st INBOX of each stage; max `stage_cap` attempts per stage (5 or 10 if vol > 1000).
         if require_inbox:
-            tried_domains: set[str] = set()
-            domain_idx = 0
-            cur_domain = ""
-            cur_probe_sender: dict[str, Any] | None = None
-            content_retried_on_cur_dom = False
-
-            # If reuse_existing, see what active senders already exist
             existing_senders = (
                 list_account_warmup_senders(account_id, server_ids=valid_server_ids)
                 if user_mode == "reuse_existing"
                 else []
             )
+            created_probe_by_dom: dict[str, dict[str, Any]] = {}
+            global_attempt_no = 0
+            lane_failures: list[str] = []
 
-            for attempt in range(1, max_attempts + 1):
-                if _is_run_cancelled(run_id):
-                    return {"ok": False, "run_id": run_id, "status": "cancelled", "error": "Stopped manually by user"}
-                pct = 12 + int(((attempt - 1) / max(1, max_attempts)) * 38)
-                action_note = "Initial test"
-
-                if attempt == 1:
-                    if user_mode == "reuse_existing" and existing_senders:
-                        # Prefer an existing sender whose domain isn't burned
-                        pick = next(
-                            (s for s in existing_senders if str(s.get("domain") or "").lower() not in burned_set),
-                            existing_senders[0],
+            def _persist_burns(win_body_str: str = "") -> None:
+                dom_mb_json, dom_flat = _serialize_burned_domains(burned_doms_by_mb)
+                body_mb_json, body_flat = _serialize_burned_bodies(burned_bodies_by_mb)
+                with get_app_conn() as conn_b:
+                    with conn_b.cursor() as cur_b:
+                        cur_b.execute(
+                            """
+                            UPDATE office_auto_warmup_configs
+                            SET burned_domains = %s,
+                                burned_domains_by_mailbox = %s,
+                                burned_bodies = %s,
+                                burned_bodies_by_mailbox = %s,
+                                last_winning_body = CASE WHEN %s <> '' THEN %s ELSE last_winning_body END,
+                                updated_at = NOW()
+                            WHERE id = %s
+                            """,
+                            (
+                                psycopg2.extras.Json(dom_flat),
+                                psycopg2.extras.Json(dom_mb_json),
+                                psycopg2.extras.Json(body_flat),
+                                psycopg2.extras.Json(body_mb_json),
+                                win_body_str,
+                                win_body_str,
+                                int(config_id),
+                            ),
                         )
-                        cur_probe_sender = pick
-                        cur_domain = str(pick.get("domain") or "").lower()
-                    else:
-                        cur_domain = candidate_domains[domain_idx % len(candidate_domains)]
-                        domain_idx += 1
-                        _update_run(
-                            run_id,
-                            stage=f"Inbox Gate #{attempt}/{max_attempts}: creating fresh user on {cur_domain}…",
-                            percent=pct,
-                            inbox_attempts_json=attempts_log,
-                        )
-                        created_senders, n_cr = _create_single_domain_users(
-                            account_id=account_id,
-                            domain=cur_domain,
-                            count=1,
-                            server_ids=valid_server_ids,
-                            distribute_mode=dist_mode,
-                            sku_id=sku_id,
-                            reuse_existing=False,
-                        )
-                        total_users_created += n_cr
-                        cur_probe_sender = created_senders[0]
-                else:
-                    # Previous attempt landed in SPAM -> decide what to regenerate!
-                    has_content_regen = regen_body or regen_subject or regen_from
-                    should_switch_domain = False
-                    if regen_domain:
-                        # Switch domain immediately if content regen is disabled OR we already retried content on this domain
-                        if (not has_content_regen) or content_retried_on_cur_dom:
-                            should_switch_domain = True
 
-                    changes: list[str] = []
-                    if regen_from:
-                        cur_from = _pick_fresh_variant(_WARMUP_FROM_NAMES, used_froms)
-                        changes.append("From")
-                    if regen_subject:
-                        cur_subj = _pick_fresh_variant(_WARMUP_SUBJECTS, used_subjs)
-                        changes.append("Subject")
-                    if regen_body:
-                        cur_body = _pick_fresh_body(_WARMUP_BODIES, burned_body_fps, used_body_fps)
-                        changes.append("Body")
-
-                    if should_switch_domain:
-                        if cur_domain:
-                            tried_domains.add(cur_domain)
-                            burned_set.add(cur_domain)
-                        next_doms = [d for d in candidate_domains if d not in tried_domains]
-                        if next_doms:
-                            cur_domain = next_doms[0]
-                            content_retried_on_cur_dom = False
-                            changes.append(f"New Domain ({cur_domain})")
-                            _update_run(
-                                run_id,
-                                stage=f"Inbox Gate #{attempt}/{max_attempts}: previous domain hit Spam — switching to {cur_domain} & creating fresh user…",
-                                percent=pct,
-                                inbox_attempts_json=attempts_log,
-                            )
-                            # Check if reuse_existing has an existing sender on next_dom
-                            reuse_pick = (
-                                next((s for s in existing_senders if str(s.get("domain") or "").lower() == cur_domain), None)
-                                if user_mode == "reuse_existing"
-                                else None
-                            )
-                            if reuse_pick:
-                                cur_probe_sender = reuse_pick
-                            else:
-                                created_senders, n_cr = _create_single_domain_users(
-                                    account_id=account_id,
-                                    domain=cur_domain,
-                                    count=1,
-                                    server_ids=valid_server_ids,
-                                    distribute_mode=dist_mode,
-                                    sku_id=sku_id,
-                                    reuse_existing=False,
-                                )
-                                total_users_created += n_cr
-                                cur_probe_sender = created_senders[0]
-                        else:
-                            changes.append("No unused domains left — retrying with new content")
-                    else:
-                        content_retried_on_cur_dom = True
-
-                    action_note = "Regenerated: " + (", ".join(changes) if changes else "Retry")
-
-                if not cur_probe_sender:
-                    raise RuntimeError("Could not provision a sender user for the Inbox Gate.")
-
-                srv = server_map.get(int(cur_probe_sender["server_id"])) or server_map[valid_server_ids[0]]
+            def _ensure_probe_sender(dom: str, lane_lbl: str, try_i: int, try_n: int, pct_val: int) -> dict[str, Any]:
+                nonlocal total_users_created
+                if dom in created_probe_by_dom:
+                    return created_probe_by_dom[dom]
+                if user_mode == "reuse_existing":
+                    pick = next((s for s in existing_senders if str(s.get("domain") or "").lower() == dom), None)
+                    if pick:
+                        created_probe_by_dom[dom] = pick
+                        return pick
                 _update_run(
                     run_id,
-                    stage=f"Inbox Gate #{attempt}/{max_attempts}: testing {cur_probe_sender['smtp_user']} → {len(test_mbs)} test mailbox(es) ({action_note})…",
-                    percent=min(48, pct + 4),
+                    stage=f"[{lane_lbl}] Stage 1 Domain ({try_i}/{try_n}): creating fresh user on {dom}…",
+                    percent=pct_val,
                     inbox_attempts_json=attempts_log,
                 )
-
-                probe = _probe_sender_inbox(
+                created_senders, n_cr = _create_single_domain_users(
                     account_id=account_id,
-                    sender=cur_probe_sender,
-                    server=srv,
-                    mailboxes=test_mbs,
-                    from_name=cur_from,
-                    subject=cur_subj,
-                    body_text=cur_body,
-                    body_mode=cur_body_mode,
-                    header_format=cur_header,
-                    wait_seconds=wait_sec,
+                    domain=dom,
+                    count=1,
+                    server_ids=valid_server_ids,
+                    distribute_mode=dist_mode,
+                    sku_id=sku_id,
+                    reuse_existing=False,
                 )
+                total_users_created += n_cr
+                if not created_senders:
+                    raise RuntimeError(f"Could not provision probe user on {dom}.")
+                created_probe_by_dom[dom] = created_senders[0]
+                return created_senders[0]
 
-                entry = {
-                    "attempt": attempt,
-                    "action": action_note,
-                    "domain": cur_domain,
-                    "smtp_user": cur_probe_sender["smtp_user"],
-                    "from_name": cur_from or cur_probe_sender["smtp_user"].split("@")[0].replace(".", " ").title(),
-                    "subject": cur_subj,
-                    "placement": probe["placement"],
-                    "folder": probe["folder"],
-                    "scl": probe["scl"],
-                    "details": probe["details"],
-                    "passed": bool(probe["inbox"]),
-                    "ts": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
-                }
-                attempts_log.append(entry)
-                _update_run(run_id, inbox_attempts_json=attempts_log, users_created=total_users_created)
+            for lane_idx, lane in enumerate(lanes):
+                lane_key = lane["key"]
+                lane_lbl = lane["label"]
+                lane_mbs = lane["mailboxes"]
+                lane_mb_ids = [str(int(m["id"])) for m in lane_mbs if m.get("id")] or [lane_key]
+                lane_mb_lbl = lane["mb_label"]
+                base_pct = 12 if lane_idx == 0 else 32
 
-                if probe["inbox"]:
-                    winning_domain = cur_domain
-                    winning_senders = [cur_probe_sender]
-                    winning_body = cur_body
-                    # Remove winning domain & winning body from burned sets if they succeeded
-                    burned_set.discard(winning_domain)
-                    win_fp = _body_fp(cur_body)
-                    burned_body_map.pop(win_fp, None)
-                    burned_body_fps.discard(win_fp)
-                    break
-                elif probe.get("placement") == "spam" and cur_body:
-                    # Burn ONLY the spam body (never burn the subject — subject can inbox with a clean body!)
-                    bfp = _body_fp(cur_body)
-                    burned_body_fps.add(bfp)
-                    burned_body_map[bfp] = {
-                        "hash": bfp,
-                        "preview": _body_preview(cur_body),
-                        "burned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                    }
+                def _lane_burned_domains() -> set[str]:
+                    s: set[str] = set()
+                    for mk in lane_mb_ids:
+                        s.update(burned_doms_by_mb.get(mk, set()))
+                    return s
 
-            # Persist updated burned_domains, burned_bodies (bodies only, subjects excluded), and last_winning_body
-            with get_app_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        UPDATE office_auto_warmup_configs
-                        SET burned_domains = %s,
-                            burned_bodies = %s,
-                            last_winning_body = CASE WHEN %s <> '' THEN %s ELSE last_winning_body END,
-                            updated_at = NOW()
-                        WHERE id = %s
-                        """,
-                        (
-                            psycopg2.extras.Json(sorted(burned_set)),
-                            psycopg2.extras.Json(list(burned_body_map.values())),
-                            winning_body,
-                            winning_body,
-                            int(config_id),
-                        ),
+                def _lane_burned_body_fps() -> set[str]:
+                    s: set[str] = set()
+                    for mk in lane_mb_ids:
+                        s.update(burned_bodies_by_mb.get(mk, {}).keys())
+                    return s
+
+                # NEVER auto-reset burned domains! If 0 unburned domains remain for this mailbox, skip straight to backup!
+                lane_burned_doms = _lane_burned_domains()
+                lane_candidates = [d for d in cfg_domains if d not in lane_burned_doms]
+                if not lane_candidates:
+                    global_attempt_no += 1
+                    attempts_log.append({
+                        "attempt": global_attempt_no,
+                        "lane": lane_lbl,
+                        "stage": "1. Domain",
+                        "action": f"Skipped {lane_lbl} — all {len(cfg_domains)} domain(s) already permanently burned on {lane_mb_lbl}",
+                        "domain": "—",
+                        "smtp_user": "",
+                        "from_name": "",
+                        "subject": "",
+                        "placement": "skipped",
+                        "folder": "",
+                        "scl": None,
+                        "details": "0 unburned domains left for this mailbox",
+                        "passed": False,
+                        "ts": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+                    })
+                    _update_run(run_id, inbox_attempts_json=attempts_log)
+                    lane_failures.append(f"{lane_lbl} ({lane_mb_lbl}): 0 unburned domains left")
+                    continue
+
+                random.shuffle(lane_candidates)
+                if user_mode == "reuse_existing" and existing_senders:
+                    ex_doms = {str(s.get("domain") or "").lower() for s in existing_senders}
+                    lane_candidates.sort(key=lambda d: 0 if d in ex_doms else 1)
+
+                # ── STAGE 1: DOMAIN ISOLATION (minimal neutral email, max `stage_cap` domains, stops on 1st INBOX) ──
+                max_dom_tries = min(stage_cap if regen_domain else 1, len(lane_candidates))
+                neutral_from = random.choice(_WARMUP_FROM_NAMES)
+                neutral_subj = f"{random.choice(_NEUTRAL_PROBE_SUBJECTS)} {random.randint(1000, 9999)}"
+                neutral_body = random.choice(_NEUTRAL_PROBE_BODIES)
+
+                lane_win_dom = ""
+                lane_win_sender: dict[str, Any] | None = None
+                for d_i in range(1, max_dom_tries + 1):
+                    if _is_run_cancelled(run_id):
+                        _persist_burns()
+                        return {"ok": False, "run_id": run_id, "status": "cancelled", "error": "Stopped manually by user"}
+                    cand_dom = lane_candidates[d_i - 1]
+                    probe_sender = _ensure_probe_sender(cand_dom, lane_lbl, d_i, max_dom_tries, base_pct + d_i)
+                    srv = server_map.get(int(probe_sender["server_id"])) or server_map[valid_server_ids[0]]
+                    probe_subj = f"{random.choice(_NEUTRAL_PROBE_SUBJECTS)} {random.randint(1000, 9999)}"
+                    probe_from = neutral_from
+                    probe_body = neutral_body
+                    global_attempt_no += 1
+                    _update_run(
+                        run_id,
+                        stage=f"[{lane_lbl}] Stage 1/4 Domain ({d_i}/{max_dom_tries}): testing neutral probe on {cand_dom} → {lane_mb_lbl} (wait ≤{wait_sec}s)…",
+                        percent=min(48, base_pct + d_i * 2),
+                        inbox_attempts_json=attempts_log,
                     )
+                    probe = _probe_sender_inbox(
+                        account_id=account_id,
+                        sender=probe_sender,
+                        server=srv,
+                        mailboxes=lane_mbs,
+                        from_name=probe_from,
+                        subject=probe_subj,
+                        body_text=probe_body,
+                        body_mode="text",
+                        header_format=cur_header,
+                        wait_seconds=wait_sec,
+                    )
+                    attempts_log.append({
+                        "attempt": global_attempt_no,
+                        "lane": lane_lbl,
+                        "stage": "1. Domain",
+                        "action": f"Domain check {d_i}/{max_dom_tries} (neutral)",
+                        "domain": cand_dom,
+                        "smtp_user": probe_sender["smtp_user"],
+                        "from_name": probe_from,
+                        "subject": probe_subj,
+                        "placement": probe["placement"],
+                        "folder": probe["folder"],
+                        "scl": probe["scl"],
+                        "details": probe["details"],
+                        "passed": bool(probe["inbox"]),
+                        "ts": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+                    })
+                    _update_run(run_id, inbox_attempts_json=attempts_log, users_created=total_users_created)
+
+                    if probe["inbox"]:
+                        lane_win_dom = cand_dom
+                        lane_win_sender = probe_sender
+                        neutral_subj = probe_subj
+                        break
+                    elif probe.get("placement") == "spam":
+                        # Permanently burn domain ONLY for the mailbox(es) that put it in SPAM
+                        for mk in _spam_mailbox_keys(probe, lane_mbs):
+                            burned_doms_by_mb.setdefault(mk, set()).add(cand_dom)
+                        _persist_burns()
+                    # Not Found (timeout after 60s): counts as failed attempt, does NOT permanently burn!
+
+                if not lane_win_dom or not lane_win_sender:
+                    lane_failures.append(f"{lane_lbl} ({lane_mb_lbl}): Stage 1 Domain failed ({max_dom_tries}/{max_dom_tries})")
+                    continue
+
+                srv_win = server_map.get(int(lane_win_sender["server_id"])) or server_map[valid_server_ids[0]]
+
+                # ── STAGE 2: BODY ISOLATION on `lane_win_dom` (max `stage_cap` non-burned bodies, stops on 1st INBOX) ──
+                lane_burned_bfps = _lane_burned_body_fps()
+                used_bfps_lane: set[str] = set()
+                body_candidates: list[str] = []
+                if base_body and _body_fp(base_body) not in lane_burned_bfps:
+                    body_candidates.append(base_body)
+                    used_bfps_lane.add(_body_fp(base_body))
+                elif last_win_body and _body_fp(last_win_body) not in lane_burned_bfps:
+                    body_candidates.append(last_win_body)
+                    used_bfps_lane.add(_body_fp(last_win_body))
+                max_body_tries = stage_cap if regen_body else 1
+                while len(body_candidates) < max_body_tries:
+                    cand_b = _pick_fresh_body(_WARMUP_BODIES, lane_burned_bfps, used_bfps_lane)
+                    if cand_b is None:
+                        break
+                    body_candidates.append(cand_b)
+
+                if not body_candidates:
+                    lane_failures.append(f"{lane_lbl} ({lane_mb_lbl}): Stage 2 Body — 0 unburned bodies left")
+                    continue
+
+                lane_win_body = ""
+                for b_i, cand_b in enumerate(body_candidates, 1):
+                    if _is_run_cancelled(run_id):
+                        _persist_burns()
+                        return {"ok": False, "run_id": run_id, "status": "cancelled", "error": "Stopped manually by user"}
+                    global_attempt_no += 1
+                    _update_run(
+                        run_id,
+                        stage=f"[{lane_lbl}] Stage 2/4 Body ({b_i}/{len(body_candidates)}): testing body on {lane_win_dom} → {lane_mb_lbl}…",
+                        percent=min(49, base_pct + 8 + b_i),
+                        inbox_attempts_json=attempts_log,
+                    )
+                    probe = _probe_sender_inbox(
+                        account_id=account_id,
+                        sender=lane_win_sender,
+                        server=srv_win,
+                        mailboxes=lane_mbs,
+                        from_name=neutral_from,
+                        subject=neutral_subj,
+                        body_text=cand_b,
+                        body_mode=cur_body_mode,
+                        header_format=cur_header,
+                        wait_seconds=wait_sec,
+                    )
+                    attempts_log.append({
+                        "attempt": global_attempt_no,
+                        "lane": lane_lbl,
+                        "stage": "2. Body",
+                        "action": f"Body check {b_i}/{len(body_candidates)}" + (" (base)" if b_i == 1 and cand_b == base_body else " (alt)"),
+                        "domain": lane_win_dom,
+                        "smtp_user": lane_win_sender["smtp_user"],
+                        "from_name": neutral_from,
+                        "subject": neutral_subj,
+                        "placement": probe["placement"],
+                        "folder": probe["folder"],
+                        "scl": probe["scl"],
+                        "details": probe["details"],
+                        "passed": bool(probe["inbox"]),
+                        "ts": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+                    })
+                    _update_run(run_id, inbox_attempts_json=attempts_log)
+
+                    if probe["inbox"]:
+                        lane_win_body = cand_b
+                        break
+                    elif probe.get("placement") == "spam":
+                        bfp = _body_fp(cand_b)
+                        b_entry = {
+                            "hash": bfp,
+                            "preview": _body_preview(cand_b),
+                            "burned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                        }
+                        for mk in _spam_mailbox_keys(probe, lane_mbs):
+                            burned_bodies_by_mb.setdefault(mk, {})[bfp] = dict(b_entry)
+                        lane_burned_bfps.add(bfp)
+                        _persist_burns()
+
+                if not lane_win_body:
+                    lane_failures.append(f"{lane_lbl} ({lane_mb_lbl}): Stage 2 Body failed ({len(body_candidates)}/{len(body_candidates)}) on {lane_win_dom}")
+                    continue
+
+                # ── STAGE 3: SUBJECT ISOLATION on `lane_win_dom` + `lane_win_body` (max `stage_cap` subjects) ──
+                used_subjs_lane: set[str] = set()
+                subj_candidates: list[str] = []
+                if base_subj:
+                    subj_candidates.append(base_subj)
+                    used_subjs_lane.add(base_subj)
+                max_subj_tries = stage_cap if regen_subject else 1
+                while len(subj_candidates) < max_subj_tries:
+                    cand_s = _pick_fresh_variant(_WARMUP_SUBJECTS, used_subjs_lane)
+                    if cand_s not in subj_candidates:
+                        subj_candidates.append(cand_s)
+                    elif len(used_subjs_lane) >= len(_WARMUP_SUBJECTS):
+                        break
+
+                lane_win_subj = ""
+                for s_i, cand_s in enumerate(subj_candidates, 1):
+                    if _is_run_cancelled(run_id):
+                        _persist_burns()
+                        return {"ok": False, "run_id": run_id, "status": "cancelled", "error": "Stopped manually by user"}
+                    global_attempt_no += 1
+                    _update_run(
+                        run_id,
+                        stage=f"[{lane_lbl}] Stage 3/4 Subject ({s_i}/{len(subj_candidates)}): testing subject on {lane_win_dom} → {lane_mb_lbl}…",
+                        percent=min(51, base_pct + 14 + s_i),
+                        inbox_attempts_json=attempts_log,
+                    )
+                    probe = _probe_sender_inbox(
+                        account_id=account_id,
+                        sender=lane_win_sender,
+                        server=srv_win,
+                        mailboxes=lane_mbs,
+                        from_name=neutral_from,
+                        subject=cand_s,
+                        body_text=lane_win_body,
+                        body_mode=cur_body_mode,
+                        header_format=cur_header,
+                        wait_seconds=wait_sec,
+                    )
+                    attempts_log.append({
+                        "attempt": global_attempt_no,
+                        "lane": lane_lbl,
+                        "stage": "3. Subject",
+                        "action": f"Subject check {s_i}/{len(subj_candidates)}" + (" (base)" if s_i == 1 else " (alt)"),
+                        "domain": lane_win_dom,
+                        "smtp_user": lane_win_sender["smtp_user"],
+                        "from_name": neutral_from,
+                        "subject": cand_s,
+                        "placement": probe["placement"],
+                        "folder": probe["folder"],
+                        "scl": probe["scl"],
+                        "details": probe["details"],
+                        "passed": bool(probe["inbox"]),
+                        "ts": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+                    })
+                    _update_run(run_id, inbox_attempts_json=attempts_log)
+
+                    if probe["inbox"]:
+                        lane_win_subj = cand_s
+                        break
+
+                if not lane_win_subj:
+                    lane_failures.append(f"{lane_lbl} ({lane_mb_lbl}): Stage 3 Subject failed ({len(subj_candidates)}/{len(subj_candidates)}) on {lane_win_dom}")
+                    continue
+
+                # ── STAGE 4: FROM NAME ISOLATION on `lane_win_dom` + `lane_win_body` + `lane_win_subj` (max `stage_cap`) ──
+                used_froms_lane: set[str] = set()
+                from_candidates: list[str] = []
+                first_from = base_from or lane_win_sender["smtp_user"].split("@")[0].replace(".", " ").title()
+                if first_from:
+                    from_candidates.append(first_from)
+                    used_froms_lane.add(first_from)
+                max_from_tries = stage_cap if regen_from else 1
+                while len(from_candidates) < max_from_tries:
+                    cand_f = _pick_fresh_variant(_WARMUP_FROM_NAMES, used_froms_lane)
+                    if cand_f not in from_candidates:
+                        from_candidates.append(cand_f)
+                    elif len(used_froms_lane) >= len(_WARMUP_FROM_NAMES):
+                        break
+
+                lane_win_from = ""
+                for f_i, cand_f in enumerate(from_candidates, 1):
+                    if _is_run_cancelled(run_id):
+                        _persist_burns()
+                        return {"ok": False, "run_id": run_id, "status": "cancelled", "error": "Stopped manually by user"}
+                    global_attempt_no += 1
+                    _update_run(
+                        run_id,
+                        stage=f"[{lane_lbl}] Stage 4/4 From Name ({f_i}/{len(from_candidates)}): testing '{cand_f}' on {lane_win_dom} → {lane_mb_lbl}…",
+                        percent=min(53, base_pct + 18 + f_i),
+                        inbox_attempts_json=attempts_log,
+                    )
+                    probe = _probe_sender_inbox(
+                        account_id=account_id,
+                        sender=lane_win_sender,
+                        server=srv_win,
+                        mailboxes=lane_mbs,
+                        from_name=cand_f,
+                        subject=lane_win_subj,
+                        body_text=lane_win_body,
+                        body_mode=cur_body_mode,
+                        header_format=cur_header,
+                        wait_seconds=wait_sec,
+                    )
+                    attempts_log.append({
+                        "attempt": global_attempt_no,
+                        "lane": lane_lbl,
+                        "stage": "4. From Name",
+                        "action": f"From check {f_i}/{len(from_candidates)}" + (" (base)" if f_i == 1 else " (alt)"),
+                        "domain": lane_win_dom,
+                        "smtp_user": lane_win_sender["smtp_user"],
+                        "from_name": cand_f,
+                        "subject": lane_win_subj,
+                        "placement": probe["placement"],
+                        "folder": probe["folder"],
+                        "scl": probe["scl"],
+                        "details": probe["details"],
+                        "passed": bool(probe["inbox"]),
+                        "ts": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+                    })
+                    _update_run(run_id, inbox_attempts_json=attempts_log)
+
+                    if probe["inbox"]:
+                        lane_win_from = cand_f
+                        break
+
+                if not lane_win_from:
+                    lane_failures.append(f"{lane_lbl} ({lane_mb_lbl}): Stage 4 From Name failed ({len(from_candidates)}/{len(from_candidates)}) on {lane_win_dom}")
+                    continue
+
+                # ALL 4 STAGES PASSED ON THIS LANE!
+                winning_domain = lane_win_dom
+                winning_senders = [lane_win_sender]
+                winning_body = lane_win_body
+                winning_lane = lane_key
+                winning_mailbox_label = lane_mb_lbl
+                active_warmup_list_id = int(lane["list_id"] or warmup_list_id)
+                cur_body = lane_win_body
+                cur_subj = lane_win_subj
+                cur_from = lane_win_from
+                burned_set = _lane_burned_domains()
+                break
+
+            # Persist updated per-mailbox burned_domains, burned_bodies, and last_winning_body
+            _persist_burns(winning_body)
 
             if not winning_domain:
-                summary = f"Aborted Day #{next_day}: all {len(attempts_log)} Inbox Gate attempt(s) landed in Spam / not Inbox."
+                fail_detail = " | ".join(lane_failures) if lane_failures else "Inbox Gate failed"
+                has_bk = any(l["key"] == "backup" for l in lanes)
+                bk_note = "" if has_bk else " (No Backup Mailbox configured)"
+                summary = (
+                    f"Aborted Day #{next_day} (vol {target_vol}, cap {stage_cap}/stage): "
+                    f"{fail_detail}{bk_note}. Stopped safely — please inbox manually."
+                )
                 _update_run(
                     run_id,
                     status="aborted_spam",
@@ -1191,24 +1589,36 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
                         status="aborted_spam",
                         users_used=0,
                         max_per_user=max_per_user,
-                        note=summary,
+                        note=f"Primary & Backup failed — {fail_detail}{bk_note}. Stopped to protect threshold; inbox manually.",
                     )
                 except Exception:
                     pass
                 return {"ok": False, "run_id": run_id, "status": "aborted_spam", "error": summary, "attempts": attempts_log}
         else:
-            # Inbox gate disabled — pick first clean domain
-            winning_domain = candidate_domains[0]
+            # Inbox gate disabled — pick first non-burned domain on Primary
+            p_burned = set()
+            for mk in ([str(int(m)) for m in primary_mb_ids] or ["primary"]):
+                p_burned.update(burned_doms_by_mb.get(mk, set()))
+            unburned = [d for d in cfg_domains if d not in p_burned]
+            if not unburned:
+                raise ValueError("All verified domains are marked burned. Unburn a domain or enable Backup lane.")
+            random.shuffle(unburned)
+            winning_domain = unburned[0]
+            burned_set = p_burned
 
         # 4. Prepare exact number of senders needed so NO user exceeds `max_emails_per_user`!
+        lane_tag = "Backup" if winning_lane == "backup" else "Primary"
         _update_run(
             run_id,
-            stage=f"INBOX verified on {winning_domain}! Preparing {users_needed} sender user(s) (max {max_per_user} emails/user for {target_vol} volume)…",
+            stage=f"[{lane_tag}] All 4 stages INBOX on {winning_domain}! Preparing {users_needed} sender user(s) (max {max_per_user}/user for {target_vol} vol)…",
             percent=55,
             winning_domain=winning_domain,
             winning_user=(winning_senders[0]["smtp_user"] if winning_senders else ""),
             winning_from=cur_from,
             winning_subject=cur_subj,
+            winning_lane=winning_lane,
+            winning_list_id=active_warmup_list_id,
+            winning_mailbox_label=winning_mailbox_label,
             inbox_attempts_json=attempts_log,
         )
 
@@ -1279,16 +1689,16 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
         max_possible_vol = len(active_senders) * max_per_user
         effective_target = min(target_vol, max_possible_vol)
 
-        # 5. Fetch next slice of recipients from warmup_list_id (wrapping cleanly if at end)
+        # 5. Fetch next slice of recipients from active_warmup_list_id (Primary OR Backup!)
         with get_app_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("SELECT id, name, email_count, last_offset FROM office_warmup_lists WHERE id = %s", (warmup_list_id,))
+                cur.execute("SELECT id, name, email_count, last_offset FROM office_warmup_lists WHERE id = %s", (active_warmup_list_id,))
                 wlist = row_to_dict(cur.fetchone())
                 if not wlist:
                     raise ValueError("Selected Warmup Email List no longer exists.")
                 cur.execute(
                     "SELECT COUNT(*) AS cnt FROM office_warmup_list_emails WHERE list_id = %s AND active = TRUE",
-                    (warmup_list_id,),
+                    (active_warmup_list_id,),
                 )
                 total_in_list = int((cur.fetchone() or {}).get("cnt") or 0)
                 if total_in_list <= 0:
@@ -1306,7 +1716,7 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
                     ORDER BY id ASC
                     OFFSET %s LIMIT %s
                     """,
-                    (warmup_list_id, start_off, effective_target),
+                    (active_warmup_list_id, start_off, effective_target),
                 )
                 recipients = rows_to_list(cur.fetchall())
                 # Wrap around from start of list if we reached the end and still need more
@@ -1320,7 +1730,7 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
                         ORDER BY id ASC
                         LIMIT %s
                         """,
-                        (warmup_list_id, need_more),
+                        (active_warmup_list_id, need_more),
                     )
                     recipients.extend(rows_to_list(cur.fetchall()))
                     next_off = need_more % total_in_list
@@ -1477,19 +1887,20 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
             run_status = "failed"
 
         shortfall_note = ("; ".join(shortfall_reasons)) if (run_status != "completed" and shortfall_reasons) else ""
+        lane_suffix = f" [Backup Lane: {winning_mailbox_label}]" if winning_lane == "backup" else ""
         if run_status == "completed":
             summary = (
-                f"Day #{next_day} completed ({trigger}): sent {sent_ok}/{target_vol} via {len(active_senders)} user(s) "
-                f"on {winning_domain} (max {max_per_user}/user, Inbox verified in {len(attempts_log)} attempt(s))."
+                f"Day #{next_day} completed ({trigger}){lane_suffix}: sent {sent_ok}/{target_vol} via {len(active_senders)} user(s) "
+                f"on {winning_domain} (max {max_per_user}/user, 4-stage Inbox verified in {len(attempts_log)} probe(s))."
             )
         elif run_status == "partial":
             summary = (
-                f"Day #{next_day} partial ({trigger}): sent {sent_ok}/{target_vol} via {len(active_senders)} user(s) "
+                f"Day #{next_day} partial ({trigger}){lane_suffix}: sent {sent_ok}/{target_vol} via {len(active_senders)} user(s) "
                 f"on {winning_domain} — {shortfall_note or 'did not reach full target'}."
             )
         else:
             summary = (
-                f"Day #{next_day} failed ({trigger}): sent 0/{target_vol} via {len(active_senders)} user(s) "
+                f"Day #{next_day} failed ({trigger}){lane_suffix}: sent 0/{target_vol} via {len(active_senders)} user(s) "
                 f"on {winning_domain} — {shortfall_note or 'all messages failed'}."
             )
 
@@ -1501,7 +1912,7 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
             with conn.cursor() as cur:
                 cur.execute(
                     "UPDATE office_warmup_lists SET last_offset = %s WHERE id = %s",
-                    (next_off, warmup_list_id),
+                    (next_off, active_warmup_list_id),
                 )
                 cur.execute(
                     """
@@ -1561,6 +1972,9 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
             winning_domain=winning_domain,
             winning_from=cur_from,
             winning_subject=cur_subj,
+            winning_lane=winning_lane,
+            winning_list_id=active_warmup_list_id,
+            winning_mailbox_label=winning_mailbox_label,
             inbox_attempts_json=attempts_log,
             finished_at=datetime.now(timezone.utc),
         )
@@ -1569,6 +1983,11 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
         try:
             from app.pulse_telegram import notify_auto_warmup_daily, notify_warmup_completed
 
+            tg_note = (
+                (f"Used Backup Lane ({winning_mailbox_label})" + (f" · {shortfall_note}" if shortfall_note else ""))
+                if winning_lane == "backup"
+                else shortfall_note
+            )
             notify_auto_warmup_daily(
                 account_name=account_name,
                 day_number=next_day,
@@ -1579,7 +1998,7 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
                 users_used=len(active_senders),
                 max_per_user=max_per_user,
                 winning_domain=winning_domain,
-                note=shortfall_note,
+                note=tg_note,
             )
             if finished_all_days:
                 notify_warmup_completed(
