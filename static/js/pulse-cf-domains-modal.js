@@ -90,14 +90,17 @@
 
     .cfp-body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
     @media (max-width: 820px) { .cfp-body { flex-direction: column; } }
-    .cfp-list { flex: 1; min-width: 0; overflow-y: auto; padding: 11px 14px; display: flex; flex-direction: column; gap: 7px; }
+    .cfp-list { flex: 1; min-width: 0; overflow-y: auto; padding: 11px 14px; display: flex; flex-direction: column; gap: 7px; user-select: none; -webkit-user-select: none; }
+    .cfp-list.is-dragging { cursor: grabbing; }
     .cfp-item {
       border: 1px solid var(--border, #cbd5e1); border-radius: 10px; padding: 9px 11px;
       background: var(--input-bg, var(--bg-soft, rgba(148,163,184,0.04)));
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       transition: border-color .12s, background .12s;
+      cursor: pointer; user-select: none; -webkit-user-select: none;
     }
-    .cfp-item.is-sel { border-color: #2563eb; background: rgba(37,99,235,0.07); }
+    .cfp-item:hover { border-color: rgba(37,99,235,0.45); }
+    .cfp-item.is-sel { border-color: #2563eb; background: rgba(37,99,235,0.09); }
     .cfp-item-left { display: flex; align-items: flex-start; gap: 9px; min-width: 0; flex: 1; }
     .cfp-item-cb { width: 15px; height: 15px; margin-top: 2px; accent-color: #2563eb; cursor: pointer; flex-shrink: 0; }
     .cfp-dom { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 13px; word-break: break-all; }
@@ -176,7 +179,13 @@
     return await window.api('/jm/cf-popup' + subpath, cfg);
   }
 
+  let _activeModalCleanup = null;
+
   function closeModal() {
+    if (typeof _activeModalCleanup === 'function') {
+      try { _activeModalCleanup(); } catch (_) {}
+      _activeModalCleanup = null;
+    }
     const el = document.getElementById(MODAL_ID);
     if (el) el.remove();
     document.removeEventListener('keydown', _onEscKey);
@@ -317,14 +326,20 @@
       render();
     }
 
-    function injectTarget(names, target) {
+    function injectTarget(names, target, injectOpts) {
       const clean = [...new Set((names || []).map(s => String(s || '').trim().toLowerCase()).filter(Boolean))];
       if (!clean.length) return;
+      const replace = Boolean(injectOpts && injectOpts.replace);
       if (target === 'redirect' && typeof options.onInjectRedirect === 'function') {
-        options.onInjectRedirect(clean);
-        setFeedback(`Added ${clean.length} domain(s) to Redirect Domains [redirect]`, false);
+        options.onInjectRedirect(clean, { replace });
+        setFeedback(
+          replace
+            ? `Replaced Redirect Domains [redirect] with ${clean.length} selected domain(s)`
+            : `Added ${clean.length} domain(s) to Redirect Domains [redirect]`,
+          false
+        );
       } else if (target === 'placeholder' && typeof options.onInjectPlaceholder === 'function') {
-        options.onInjectPlaceholder(clean);
+        options.onInjectPlaceholder(clean, { replace });
         setFeedback(`Added ${clean.length} domain(s) to Placeholder`, false);
       }
     }
@@ -642,15 +657,15 @@
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                 <label style="display:inline-flex;align-items:center;gap:5px;font-weight:700;cursor:pointer;margin:0" title="Select or deselect all currently shown domains">
                   <input type="checkbox" id="cfp-chk-all" ${allChecked ? 'checked' : ''} style="accent-color:#2563eb;cursor:pointer" />
-                  <span>${st.selected.size} selected</span>
+                  <span id="cfp-sel-cnt">${st.selected.size} selected</span>
                 </label>
                 <button type="button" class="cfp-btn sm" id="cfp-top5" title="Select top 5 highest-scored free domains">Top 5 Clean</button>
                 <button type="button" class="cfp-btn sm" id="cfp-top10" title="Select top 10 highest-scored free domains">Top 10 Clean</button>
                 <button type="button" class="cfp-btn sm" id="cfp-top20" title="Select top 20 highest-scored free domains">Top 20 Clean</button>
-                ${st.selected.size ? '<button type="button" class="cfp-btn sm" id="cfp-clr-sel">Clear</button>' : ''}
+                <button type="button" class="cfp-btn sm" id="cfp-clr-sel" style="${st.selected.size ? '' : 'display:none'}">Clear</button>
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <button type="button" class="cfp-btn primary sm" id="cfp-use-redir" ${!st.selected.size ? 'disabled' : ''}>&rarr; Use as Redirect${st.selected.size ? ` (${st.selected.size})` : ''}</button>
+                <button type="button" class="cfp-btn primary sm" id="cfp-use-redir" ${!st.selected.size ? 'disabled' : ''} title="Replace existing domains in the Redirect box with your selected domains">&rarr; Use as Redirect${st.selected.size ? ` (${st.selected.size})` : ''}</button>
                 <button type="button" class="cfp-btn sm" id="cfp-use-ph" ${!st.selected.size ? 'disabled' : ''}>&rarr; Placeholder${st.selected.size ? ` (${st.selected.size})` : ''}</button>
                 <button type="button" class="cfp-btn ${st.selected.size ? 'emerald ' : ''}sm" id="cfp-copy-sel" ${!st.selected.size ? 'disabled' : ''} title="Copy all selected domains (one per line)">&#128203; Copy Selected${st.selected.size ? ` (${st.selected.size})` : ''}</button>
                 <button type="button" class="cfp-btn sm" id="cfp-copy-all" ${!list.length ? 'disabled' : ''} title="Copy all ${list.length} currently shown domains in sorted order">&#128203; Copy All (${list.length})</button>
@@ -665,9 +680,9 @@
                   const sel = st.selected.has(d.name);
                   const dnsOn = st.dnsDomain && st.dnsDomain.id === d.id;
                   return `
-                    <div class="cfp-item${sel ? ' is-sel' : ''}">
-                      <div class="cfp-item-left" data-cfp-row="${idx}" data-cfp-name="${esc(d.name)}" title="Click to select · Shift+Click for range">
-                        <input type="checkbox" class="cfp-item-cb" data-cfp-cb="${esc(d.name)}" data-cfp-idx="${idx}" ${sel ? 'checked' : ''} />
+                    <div class="cfp-item${sel ? ' is-sel' : ''}" data-cfp-row="${idx}" data-cfp-name="${esc(d.name)}" title="Click to toggle · Shift/Ctrl+Shift+Click for range · Click &amp; drag across rows to multi-select">
+                      <div class="cfp-item-left">
+                        <input type="checkbox" class="cfp-item-cb" data-cfp-cb="${esc(d.name)}" data-cfp-idx="${idx}" ${sel ? 'checked' : ''} tabindex="-1" />
                         <div style="min-width:0">
                           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                             <span class="cfp-dom">${esc(d.name)}</span>
@@ -682,7 +697,7 @@
                         </div>
                       </div>
                       <div class="cfp-item-acts">
-                        <button type="button" class="cfp-btn primary sm" data-cfp-redir="${esc(d.name)}">+ Redirect</button>
+                        <button type="button" class="cfp-btn primary sm" data-cfp-redir="${esc(d.name)}" title="Append this domain to Redirect">+ Redirect</button>
                         <button type="button" class="cfp-btn sm" data-cfp-ph="${esc(d.name)}">+ PH</button>
                         <button type="button" class="cfp-btn sm" data-cfp-dns="${d.id}" style="${dnsOn ? 'border-color:#2563eb;color:#2563eb' : ''}">DNS</button>
                         <button type="button" class="cfp-btn sm" data-cfp-copy="${esc(d.name)}" title="Copy domain">&#128203;</button>
@@ -696,7 +711,7 @@
 
           <div class="cfp-foot">
             <span style="color:${st.error ? '#ef4444' : (st.feedback ? '#10b981' : 'inherit')};font-weight:${(st.error || st.feedback) ? '700' : '400'}">
-              ${esc(st.error || st.feedback || 'Live Cloudflare Domains List · synced with Main App')}
+              ${esc(st.error || st.feedback || 'Tip: Shift+Click or Ctrl+Shift+Click for range · Click & drag across rows to multi-select')}
             </span>
             <span>Showing ${list.length} of ${cntAll} Cloudflare domain(s)</span>
           </div>
@@ -753,11 +768,11 @@
       overlay.querySelector('#cfp-top20')?.addEventListener('click', () => pickTop(20));
       overlay.querySelector('#cfp-clr-sel')?.addEventListener('click', () => { st.selected.clear(); st.lastClickIdx = -1; render(); });
       overlay.querySelector('#cfp-use-redir')?.addEventListener('click', () => {
-        injectTarget(orderedSelected(), 'redirect');
+        injectTarget(orderedSelected(), 'redirect', { replace: true });
         closeModal();
       });
       overlay.querySelector('#cfp-use-ph')?.addEventListener('click', () => {
-        injectTarget(orderedSelected(), 'placeholder');
+        injectTarget(orderedSelected(), 'placeholder', { replace: false });
         closeModal();
       });
       overlay.querySelector('#cfp-copy-sel')?.addEventListener('click', () => {
@@ -771,39 +786,111 @@
         copyText(arr.join('\n'), `Copied all ${arr.length} shown domain(s) to clipboard`);
       });
 
-      const toggleIdx = (idx, nm, shiftKey) => {
-        const wantSel = !st.selected.has(nm);
-        if (shiftKey && st.lastClickIdx >= 0 && st.lastClickIdx < list.length) {
-          const lo = Math.min(st.lastClickIdx, idx);
-          const hi = Math.max(st.lastClickIdx, idx);
-          for (let i = lo; i <= hi; i++) {
-            if (wantSel) st.selected.add(list[i].name);
-            else st.selected.delete(list[i].name);
-          }
-        } else {
-          if (wantSel) st.selected.add(nm);
-          else st.selected.delete(nm);
+      // Live DOM selection sync (60fps smooth for Shift+Click, Ctrl+Shift+Click, Ctrl+Click, and mouse drag-sweep!)
+      const rowNodes = Array.from(overlay.querySelectorAll('.cfp-item[data-cfp-row]'));
+      const syncSelectionDom = () => {
+        const n = st.selected.size;
+        for (let i = 0; i < rowNodes.length; i++) {
+          const r = rowNodes[i];
+          const isSel = st.selected.has(r.dataset.cfpName);
+          r.classList.toggle('is-sel', isSel);
+          const cb = r.querySelector('.cfp-item-cb');
+          if (cb) cb.checked = isSel;
         }
-        st.lastClickIdx = idx;
-        render();
+        const chkAll = overlay.querySelector('#cfp-chk-all');
+        if (chkAll) chkAll.checked = list.length > 0 && list.every(d => st.selected.has(d.name));
+        const cntEl = overlay.querySelector('#cfp-sel-cnt');
+        if (cntEl) cntEl.textContent = `${n} selected`;
+        const clrBtn = overlay.querySelector('#cfp-clr-sel');
+        if (clrBtn) clrBtn.style.display = n ? '' : 'none';
+        const redirBtn = overlay.querySelector('#cfp-use-redir');
+        if (redirBtn) {
+          redirBtn.disabled = !n;
+          redirBtn.innerHTML = `&rarr; Use as Redirect${n ? ` (${n})` : ''}`;
+        }
+        const phBtn = overlay.querySelector('#cfp-use-ph');
+        if (phBtn) {
+          phBtn.disabled = !n;
+          phBtn.innerHTML = `&rarr; Placeholder${n ? ` (${n})` : ''}`;
+        }
+        const copyBtn = overlay.querySelector('#cfp-copy-sel');
+        if (copyBtn) {
+          copyBtn.disabled = !n;
+          copyBtn.classList.toggle('emerald', n > 0);
+          copyBtn.innerHTML = `&#128203; Copy Selected${n ? ` (${n})` : ''}`;
+        }
       };
-      overlay.querySelectorAll('[data-cfp-row]').forEach(rowEl => {
-        rowEl.onclick = (ev) => {
-          if (ev.target && ev.target.matches && ev.target.matches('input[type="checkbox"]')) return;
-          toggleIdx(Number(rowEl.dataset.cfpRow), rowEl.dataset.cfpName, Boolean(ev.shiftKey));
-        };
+
+      const applyRangeFromBase = (baseSet, lo, hi, wantSel) => {
+        st.selected = new Set(baseSet);
+        const a = Math.max(0, Math.min(lo, hi));
+        const b = Math.min(list.length - 1, Math.max(lo, hi));
+        for (let i = a; i <= b; i++) {
+          if (wantSel) st.selected.add(list[i].name);
+          else st.selected.delete(list[i].name);
+        }
+        syncSelectionDom();
+      };
+
+      let dragState = null;
+      const finishDrag = () => {
+        if (!dragState) return;
+        st.lastClickIdx = dragState.curIdx;
+        dragState = null;
+        const lEl = overlay.querySelector('.cfp-list');
+        if (lEl) lEl.classList.remove('is-dragging');
+      };
+      if (typeof _activeModalCleanup === 'function') {
+        try { _activeModalCleanup(); } catch (_) {}
+      }
+      const _onWinKeyDown = (ev) => {
+        if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 'a') {
+          const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+          ev.preventDefault();
+          list.forEach(d => st.selected.add(d.name));
+          syncSelectionDom();
+        }
+      };
+      window.addEventListener('mouseup', finishDrag);
+      document.addEventListener('keydown', _onWinKeyDown);
+      _activeModalCleanup = () => {
+        window.removeEventListener('mouseup', finishDrag);
+        document.removeEventListener('keydown', _onWinKeyDown);
+      };
+
+      rowNodes.forEach(rowEl => {
+        rowEl.addEventListener('mousedown', (ev) => {
+          if (ev.button !== 0) return;
+          if (ev.target && ev.target.closest && ev.target.closest('.cfp-item-acts')) return;
+          ev.preventDefault(); // Prevent text highlighting and native checkbox double-toggle
+          const idx = Number(rowEl.dataset.cfpRow);
+          const nm = rowEl.dataset.cfpName;
+          const prevSel = new Set(st.selected);
+          const useRange = Boolean(ev.shiftKey) && st.lastClickIdx >= 0 && st.lastClickIdx < list.length;
+          const anchorIdx = useRange ? st.lastClickIdx : idx;
+          const wantSel = !prevSel.has(nm);
+          dragState = { anchorIdx, curIdx: idx, wantSel, prevSel };
+          const lEl = overlay.querySelector('.cfp-list');
+          if (lEl) lEl.classList.add('is-dragging');
+          applyRangeFromBase(prevSel, anchorIdx, idx, wantSel);
+        });
+        rowEl.addEventListener('mouseenter', (ev) => {
+          if (!dragState || !(ev.buttons & 1)) return;
+          const idx = Number(rowEl.dataset.cfpRow);
+          if (idx === dragState.curIdx) return;
+          dragState.curIdx = idx;
+          applyRangeFromBase(dragState.prevSel, dragState.anchorIdx, idx, dragState.wantSel);
+        });
       });
       overlay.querySelectorAll('[data-cfp-cb]').forEach(cb => {
-        cb.onclick = (ev) => {
-          ev.stopPropagation();
-          toggleIdx(Number(cb.dataset.cfpIdx), cb.dataset.cfpCb, Boolean(ev.shiftKey));
-        };
+        cb.addEventListener('click', (ev) => { ev.preventDefault(); });
       });
       overlay.querySelectorAll('[data-cfp-redir]').forEach(b => {
-        b.onclick = () => injectTarget([b.dataset.cfpRedir], 'redirect');
+        b.onclick = () => injectTarget([b.dataset.cfpRedir], 'redirect', { replace: false });
       });
       overlay.querySelectorAll('[data-cfp-ph]').forEach(b => {
-        b.onclick = () => injectTarget([b.dataset.cfpPh], 'placeholder');
+        b.onclick = () => injectTarget([b.dataset.cfpPh], 'placeholder', { replace: false });
       });
       overlay.querySelectorAll('[data-cfp-copy]').forEach(b => {
         b.onclick = () => copyText(b.dataset.cfpCopy, `Copied ${b.dataset.cfpCopy}`);

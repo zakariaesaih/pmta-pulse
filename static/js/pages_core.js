@@ -8694,13 +8694,29 @@ const PagesCore = {
               ta.value = out.join("\n");
               ta.dispatchEvent(new Event("input", { bubbles: true }));
             };
+            const replaceLines = (ta, names) => {
+              if (!ta) return;
+              const seen = new Set();
+              const out = [];
+              (names || []).forEach((d) => {
+                const c = String(d || "").trim().toLowerCase();
+                if (c && !seen.has(c)) { seen.add(c); out.push(c); }
+              });
+              ta.value = out.join("\n");
+              ta.dispatchEvent(new Event("input", { bubbles: true }));
+            };
             if (typeof window.openCloudflareDomainsModal === "function") {
               window.openCloudflareDomainsModal({
                 preferredServerIp: preferredIp,
-                onInjectRedirect: (names) => {
+                onInjectRedirect: (names, injectOpts) => {
                   const ta = document.getElementById("pt-redir-domains");
-                  mergeLines(ta, names);
-                  if (typeof toast === "function") toast(`Added ${names.length} domain(s) to [redirect]`, "ok");
+                  if (injectOpts && injectOpts.replace) {
+                    replaceLines(ta, names);
+                    if (typeof toast === "function") toast(`Replaced [redirect] with ${names.length} domain(s)`, "ok");
+                  } else {
+                    mergeLines(ta, names);
+                    if (typeof toast === "function") toast(`Added ${names.length} domain(s) to [redirect]`, "ok");
+                  }
                 },
                 onInjectPlaceholder: (names) => {
                   const ta = document.getElementById("pt-ph-textarea");
