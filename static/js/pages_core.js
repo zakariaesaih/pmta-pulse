@@ -859,8 +859,8 @@ const PagesCore = {
                 <option value="successful">Export: Delivered</option>
                 <option value="smtp_errors">Export: SMTP Errors</option>
               </select>
-              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;padding:3px 7px;border:1px solid var(--border);border-radius:6px;" title="Automatically drop Spam redirect domains when sending to Main App">
-                <input type="checkbox" id="pt-send-main-inb-redirs" checked /> Inboxed Redirects Only
+              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;padding:3px 7px;border:1px solid var(--border);border-radius:6px;" title="Automatically drop non-inboxed Redirect &amp; Return-Path [placeholder] domains when sending to Main App">
+                <input type="checkbox" id="pt-send-main-inb-redirs" checked /> Inboxed Redirects &amp; Return-Paths Only
               </label>
               <button type="button" class="btn btn-primary btn-sm" id="pt-run-send-main-btn" style="font-weight:700;">&#128640; Send to Main App</button>
               <button type="button" class="btn btn-success btn-sm" id="pt-export-excel">Export Excel</button>
@@ -1562,8 +1562,8 @@ const PagesCore = {
                 <option value="successful">Export: Delivered</option>
                 <option value="smtp_errors">Export: SMTP Errors</option>
               </select>
-              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;padding:3px 7px;border:1px solid var(--border);border-radius:6px;" title="Automatically drop Spam redirect domains when sending to Main App">
-                <input type="checkbox" id="pt-send-main-inb-redirs" checked /> Inboxed Redirects Only
+              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;padding:3px 7px;border:1px solid var(--border);border-radius:6px;" title="Automatically drop non-inboxed Redirect &amp; Return-Path [placeholder] domains when sending to Main App">
+                <input type="checkbox" id="pt-send-main-inb-redirs" checked /> Inboxed Redirects &amp; Return-Paths Only
               </label>
               <button type="button" class="btn btn-primary btn-sm" id="pt-run-send-main-btn" style="font-weight:700;" title="Send this test run's exact tested Header, Body, Subject, Offer, Inboxed Redirect Domains &amp; Inboxed Sending Domains straight to Main App Send Page">&#128640; Send to Main App</button>
               <button type="button" class="btn btn-success btn-sm" id="pt-export-excel">Export Excel</button>
@@ -7765,6 +7765,87 @@ const PagesCore = {
             </div>
           `;
         }
+        // Detect Return-Path [placeholderN] domains tested in this run (e.g. return@[placeholder1])
+        const detectRpSlot = () => {
+          for (const it of scopedItems) {
+            if (it.return_path_slot) return Number(it.return_path_slot);
+          }
+          const cfg = (r && r.config && typeof r.config === "object") ? r.config : {};
+          const cands = [];
+          if (cfg.return_path) cands.push(String(cfg.return_path));
+          if (cfg.header_format) {
+            String(cfg.header_format).split(/\r?\n/).forEach((ln) => {
+              if (ln.toLowerCase().startsWith("return-path:")) cands.push(ln);
+            });
+          }
+          for (const txt of cands) {
+            const m = txt.match(/\[placeholder_?(\d*)\]/i);
+            if (m) return m[1] ? Math.max(1, Number(m[1])) : 1;
+          }
+          return 0;
+        };
+        const rpSlot = detectRpSlot();
+        const iphCfgMap = (r && r.config && r.config._item_placeholders && typeof r.config._item_placeholders === "object")
+          ? r.config._item_placeholders
+          : {};
+        const getItemRpVal = (it) => {
+          if (it && it.return_path_value) return String(it.return_path_value).trim();
+          if (rpSlot > 0 && it) {
+            const pv = (it.placeholder_values && typeof it.placeholder_values === "object")
+              ? it.placeholder_values
+              : iphCfgMap[String(it.test_uid || "")];
+            if (pv && pv[String(rpSlot)]) return String(pv[String(rpSlot)]).trim();
+          }
+          return "";
+        };
+        let inboxedRpList = [];
+        let pureInboxedRpList = [];
+        let testedRpCount = 0;
+        const rpMap = new Map();
+        if (rpSlot > 0) {
+          scopedItems.forEach((it) => {
+            const rv = getItemRpVal(it);
+            if (!rv) return;
+            if (!rpMap.has(rv)) rpMap.set(rv, { val: rv, inbox: 0, spam: 0, bounced: 0, total: 0 });
+            const rec = rpMap.get(rv);
+            rec.total += 1;
+            if (it.status === "delivered_inbox") rec.inbox += 1;
+            else if (it.status === "delivered_spam") rec.spam += 1;
+            else if (["bounced", "smtp_rejected", "auth_failed", "dns_failure", "connection_failed", "timeout", "unknown_error"].includes(it.status)) rec.bounced += 1;
+          });
+        }
+        const hasRpDomains = rpMap.size > 0;
+        if (hasRpDomains) {
+          const rpArr = Array.from(rpMap.values()).sort((a, b) => (b.inbox - a.inbox) || (a.spam - b.spam) || a.val.localeCompare(b.val));
+          testedRpCount = rpArr.length;
+          inboxedRpList = rpArr.filter((x) => x.inbox > 0).map((x) => x.val);
+          pureInboxedRpList = rpArr.filter((x) => x.inbox > 0 && x.spam === 0).map((x) => x.val);
+          const hasMixedRps = pureInboxedRpList.length > 0 && pureInboxedRpList.length < inboxedRpList.length;
+          redirSummaryHtml += `
+            <div style="margin-bottom:10px;padding:10px 12px;border:1px solid rgba(16,185,129,0.35);border-radius:10px;background:rgba(16,185,129,0.05);">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:7px;">
+                <div style="font-size:12px;font-weight:700;">
+                  Return-Path Domain Placement Summary (${rpArr.length} tested · <code>[placeholder${rpSlot}]</code>)
+                  <span style="font-weight:400;color:var(--text-muted);margin-left:6px;">${inboxedRpList.length} Inboxed · ${rpArr.length - inboxedRpList.length} Non-Inboxed</span>
+                </div>
+                ${inboxedRpList.length ? `
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <button type="button" class="btn btn-ghost btn-sm" id="pt-copy-inboxed-rps" title="Copy inboxed return-path domains to clipboard">Copy Inboxed Return-Paths</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="pt-keep-inboxed-rps" title="Replace [placeholder${rpSlot}] with ONLY the inboxed return-path domains">Keep Only Inboxed Return-Paths (${inboxedRpList.length})</button>
+                    ${hasMixedRps ? `<button type="button" class="btn btn-success btn-sm" id="pt-keep-pure-inboxed-rps" title="Keep only return-path domains with Inbox &gt; 0 and Spam = 0">100% Inbox Only (${pureInboxedRpList.length})</button>` : ""}
+                  </div>
+                ` : ""}
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${rpArr.map((x) => {
+                  const cls = x.inbox > 0 && x.spam === 0 ? "badge-green" : (x.spam > 0 && x.inbox === 0 ? "badge-red" : (x.inbox > 0 ? "badge-amber" : "badge-gray"));
+                  const bndTxt = x.bounced ? ` / Bnd ${x.bounced}` : "";
+                  return `<span class="badge ${cls}" style="font-size:11.5px;padding:4px 9px;"><span class="mono">${esc(x.val)}</span> · Inbox ${x.inbox} / Spam ${x.spam}${bndTxt} (${x.total})</span>`;
+                }).join("")}
+              </div>
+            </div>
+          `;
+        }
         if (hasLinkTypes) {
           const ltMap = new Map();
           scopedItems.forEach((it) => {
@@ -7799,6 +7880,7 @@ const PagesCore = {
                 <th>Server</th>
                 ${hasAb ? `<th>Header</th>` : ""}
                 ${hasRedir ? `<th>Redirect Domain</th>` : ""}
+                ${hasRpDomains ? `<th>Return-Path ([placeholder${rpSlot}])</th>` : ""}
                 ${hasLinkTypes ? `<th>Link Type</th>` : ""}
                 <th>VMTA / SMTP User</th>
                 <th>Domain / IP</th>
@@ -7846,6 +7928,7 @@ const PagesCore = {
                     <td><b>${esc(it.server_name)}</b></td>
                     ${hasAb ? `<td><span class="badge badge-purple" style="font-size:10.5px;">${esc(it.header_variant || "—")}</span></td>` : ""}
                     ${hasRedir ? `<td><span class="badge ${it.status === "delivered_inbox" ? "badge-green" : (it.status === "delivered_spam" ? "badge-red" : "badge-blue")} mono" style="font-size:10.5px;">${esc(it.redirect_domain || "—")}</span></td>` : ""}
+                    ${hasRpDomains ? (() => { const rv = getItemRpVal(it); return `<td><span class="badge ${it.status === "delivered_inbox" ? "badge-green" : (it.status === "delivered_spam" ? "badge-red" : "badge-blue")} mono" style="font-size:10.5px;">${esc(rv || "—")}</span></td>`; })() : ""}
                     ${hasLinkTypes ? `<td><span class="badge ${it.status === "delivered_inbox" ? "badge-green" : (it.status === "delivered_spam" ? "badge-red" : "badge-purple")}" style="font-size:10.5px;">${esc(PT_LT_LABEL_MAP[it.link_type] || it.link_type || "—")}</span></td>` : ""}
                     <td class="mono truncate" style="max-width:200px;" title="${esc(it.smtp_user || it.vmta_name)}">${esc(it.smtp_user || it.vmta_name)}</td>
                     <td class="mono" style="font-size:11.5px;">${it.sending_domain && it.sending_domain !== "pmta-test.local" ? `<div><b>${esc(it.sending_domain)}</b></div>` : ""}<div style="color:var(--text-muted);">${esc(it.sending_ip)}</div></td>
@@ -7899,6 +7982,48 @@ const PagesCore = {
             toast(`Copied ${inboxedRedirList.length} inboxed redirect domain(s).`);
           } catch (_) {
             toast("Clipboard copy failed — try Keep Only Inboxed Redirects.", "err");
+          }
+        });
+
+        const applyInboxedReturnPathsToBox = (valList, label) => {
+          const targetIdx = Math.max(0, (rpSlot || 1) - 1);
+          while (ptPhPanels.length <= targetIdx) {
+            ptPhPanels.push({ rotation: 1, combination: false, text: "" });
+          }
+          savePtPhState();
+          ptPhPanels[targetIdx].text = valList.join("\n");
+          ptPhActive = targetIdx;
+          try { localStorage.setItem(PT_PH_STORE_KEY, JSON.stringify(ptPhPanels)); } catch (_) {}
+          renderPtPhPanel();
+          const ta = document.getElementById("pt-ph-textarea");
+          if (ta) {
+            try { ta.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
+            try {
+              ta.scrollIntoView({ behavior: "smooth", block: "center" });
+              ta.style.transition = "box-shadow 0.25s ease";
+              ta.style.boxShadow = "0 0 0 3px rgba(16, 185, 129, 0.55)";
+              setTimeout(() => { ta.style.boxShadow = ""; }, 1600);
+            } catch (_) {}
+          }
+          const removed = Math.max(0, testedRpCount - valList.length);
+          toast(`Kept ${valList.length} ${label} return-path domain(s) in [placeholder${targetIdx + 1}]${removed ? ` (removed ${removed})` : ""}.`);
+        };
+
+        document.getElementById("pt-keep-inboxed-rps")?.addEventListener("click", () => {
+          if (!inboxedRpList.length) return toast("No inboxed return-path domains in this run.", "err");
+          applyInboxedReturnPathsToBox(inboxedRpList, "inboxed");
+        });
+        document.getElementById("pt-keep-pure-inboxed-rps")?.addEventListener("click", () => {
+          if (!pureInboxedRpList.length) return toast("No 100% inboxed return-path domains in this run.", "err");
+          applyInboxedReturnPathsToBox(pureInboxedRpList, "100% inboxed");
+        });
+        document.getElementById("pt-copy-inboxed-rps")?.addEventListener("click", async () => {
+          if (!inboxedRpList.length) return toast("No inboxed return-path domains to copy.", "err");
+          try {
+            await navigator.clipboard.writeText(inboxedRpList.join("\n"));
+            toast(`Copied ${inboxedRpList.length} inboxed return-path domain(s).`);
+          } catch (_) {
+            toast("Clipboard copy failed — try Keep Only Inboxed Return-Paths.", "err");
           }
         });
     };

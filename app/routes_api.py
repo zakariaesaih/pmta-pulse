@@ -975,6 +975,33 @@ def launch_test_run():
         return jsonify({"ok": False, "error": str(exc)[:300]}), 500
 
 
+def _detect_return_path_placeholder_slot(cfg: dict | None) -> int | None:
+    """Detect 1-based [placeholderN] slot referenced inside Return-Path config or header."""
+    if not isinstance(cfg, dict):
+        return None
+    candidates: list[str] = []
+    rp_raw = str(cfg.get("return_path") or "").strip()
+    if rp_raw:
+        candidates.append(rp_raw)
+    hdr_raw = str(cfg.get("header_format") or "")
+    if hdr_raw:
+        for line in hdr_raw.splitlines():
+            if line.lower().startswith("return-path:"):
+                candidates.append(line)
+    for var in (cfg.get("header_variants") or []):
+        if isinstance(var, dict):
+            vh = str(var.get("header_format") or "")
+            for line in vh.splitlines():
+                if line.lower().startswith("return-path:"):
+                    candidates.append(line)
+    for txt in candidates:
+        m = re.search(r"\[placeholder_?(\d*)\]", txt, re.I)
+        if m:
+            num = m.group(1)
+            return max(1, int(num)) if num and num.isdigit() else 1
+    return None
+
+
 @api_bp.get("/tests/runs/<int:run_id>")
 @login_required
 def get_test_run(run_id: int):
@@ -989,6 +1016,21 @@ def get_test_run(run_id: int):
                 (run_id,),
             )
             items = rows_to_list(cur.fetchall())
+
+            # Enrich items with per-item placeholder values & Return-Path placeholder value
+            run_cfg = run.get("config") if isinstance(run.get("config"), dict) else {}
+            item_ph_map = run_cfg.get("_item_placeholders") if isinstance(run_cfg.get("_item_placeholders"), dict) else {}
+            rp_slot = _detect_return_path_placeholder_slot(run_cfg)
+            if item_ph_map:
+                for it in items:
+                    pvals = item_ph_map.get(str(it.get("test_uid") or ""))
+                    if isinstance(pvals, dict) and pvals:
+                        it["placeholder_values"] = pvals
+                        if rp_slot:
+                            rp_v = str(pvals.get(str(rp_slot)) or "").strip()
+                            if rp_v:
+                                it["return_path_slot"] = rp_slot
+                                it["return_path_value"] = rp_v
 
             # Enrich Office items with office_account_id & office_account_name for multi-account UI
             sf = run.get("scope_filter") if isinstance(run.get("scope_filter"), dict) else {}
@@ -4009,7 +4051,9 @@ def api_send_config_to_main_app():
     req_filter_domains = [str(x).strip().lower() for x in (data.get("filter_domains") or []) if str(x).strip()]
     use_inboxed_filter = bool(data.get("use_inboxed_filter", True))
     only_inboxed_redirects = bool(data.get("only_inboxed_redirects", use_inboxed_filter))
+    only_inboxed_return_paths = bool(data.get("only_inboxed_return_paths", only_inboxed_redirects))
     stripped_spam_redirects = 0
+    stripped_spam_return_paths = 0
 
     label = sanitize_str(data.get("label") or "", 200)
     scope_type = sanitize_str(data.get("scope_type") or "", 40)
@@ -4037,6 +4081,7 @@ def api_send_config_to_main_app():
                 cur.execute(
                     """
                     SELECT DISTINCT
+                        test_uid,
                         server_id,
                         COALESCE(sending_ip, '') AS sending_ip,
                         CASE
@@ -4080,6 +4125,41 @@ def api_send_config_to_main_app():
                         stripped_spam_redirects = max(0, len(tested_redirs) - len(inb_redirs))
                         raw_cfg = dict(raw_cfg)
                         raw_cfg["redirect_domains"] = inb_redirs
+                if only_inboxed_return_paths:
+                    rp_slot = _detect_return_path_placeholder_slot(raw_cfg)
+                    iph_map = raw_cfg.get("_item_placeholders") if isinstance(raw_cfg.get("_item_placeholders"), dict) else {}
+                    if rp_slot and iph_map:
+                        slot_k = str(rp_slot)
+                        tested_rps: list[str] = []
+                        seen_trp: set[str] = set()
+                        inb_rp_set: set[str] = set()
+                        for r in item_rows:
+                            pv = iph_map.get(str(r.get("test_uid") or ""))
+                            if not isinstance(pv, dict):
+                                continue
+                            val = str(pv.get(slot_k) or "").strip()
+                            if not val:
+                                continue
+                            if val not in seen_trp:
+                                seen_trp.add(val)
+                                tested_rps.append(val)
+                            if str(r.get("status") or "").lower() in ("delivered_inbox", "inbox"):
+                                inb_rp_set.add(val)
+                        inb_rps = [v for v in tested_rps if v in inb_rp_set]
+                        if tested_rps and inb_rps:
+                            stripped_spam_return_paths = max(0, len(tested_rps) - len(inb_rps))
+                            raw_cfg = dict(raw_cfg)
+                            new_groups = []
+                            for idx_g, g in enumerate(raw_cfg.get("placeholder_groups") or []):
+                                if not isinstance(g, dict):
+                                    continue
+                                g_copy = dict(g)
+                                g_idx = int(g_copy.get("index") or (idx_g + 1))
+                                if g_idx == rp_slot:
+                                    g_copy["values"] = list(inb_rps)
+                                new_groups.append(g_copy)
+                            if new_groups:
+                                raw_cfg["placeholder_groups"] = new_groups
     else:
         raw_cfg = data.get("config") if isinstance(data.get("config"), dict) else {}
         if not raw_cfg:
@@ -4126,6 +4206,7 @@ def api_send_config_to_main_app():
                 "server_count": len(mcfg.get("server_ids") or []),
                 "redirect_count": len([x for x in str(mcfg.get("redirect_domains") or "").splitlines() if x.strip()]),
                 "stripped_spam_redirects": stripped_spam_redirects,
+                "stripped_spam_return_paths": stripped_spam_return_paths,
                 "only_inboxed_redirects": only_inboxed_redirects,
                 "filter_domain_count": len(mcfg.get("filter_values") or []),
                 "vmta_mode": mcfg.get("default_vmta"),
