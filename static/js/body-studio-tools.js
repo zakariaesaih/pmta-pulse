@@ -95,7 +95,33 @@
         .pt-bs-preview-frame.mobile { width: 390px; max-width: 100%; }
         .pt-bs-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
         .pt-bs-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+        .pt-bs-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
         .pt-bs-grid-storage { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(0, 0.9fr); gap: 10px; align-items: end; }
+        .pt-h2i-crop-panel { margin-top: 12px; border: 1px solid var(--border, #334155); border-radius: 10px; background: var(--bg-subtle, rgba(255,255,255,0.03)); padding: 12px; }
+        .pt-h2i-crop-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+        .pt-h2i-crop-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(59,130,246,0.14); color: var(--primary, #3b82f6); border: 1px solid rgba(59,130,246,0.32); }
+        .pt-h2i-crop-stage-outer { max-height: 460px; overflow: auto; border: 1px solid var(--border, #334155); border-radius: 8px; padding: 12px; text-align: center; background: repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%) 50% / 16px 16px; }
+        .pt-h2i-crop-wrap { position: relative; display: inline-block; line-height: 0; user-select: none; -webkit-user-select: none; touch-action: none; cursor: crosshair; max-width: 100%; box-shadow: 0 4px 18px rgba(15,23,42,0.22); }
+        .pt-h2i-crop-wrap img { display: block; max-width: 100%; height: auto; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+        .pt-h2i-crop-mask { position: absolute; background: rgba(15,23,42,0.58); pointer-events: none; }
+        .pt-h2i-crop-box { position: absolute; border: 2px solid #2563eb; box-shadow: 0 0 0 1px rgba(255,255,255,0.85) inset; cursor: move; }
+        .pt-h2i-crop-grid-v1, .pt-h2i-crop-grid-v2, .pt-h2i-crop-grid-h1, .pt-h2i-crop-grid-h2 { position: absolute; background: rgba(255,255,255,0.42); pointer-events: none; }
+        .pt-h2i-crop-grid-v1 { top: 0; bottom: 0; left: 33.333%; width: 1px; }
+        .pt-h2i-crop-grid-v2 { top: 0; bottom: 0; left: 66.666%; width: 1px; }
+        .pt-h2i-crop-grid-h1 { left: 0; right: 0; top: 33.333%; height: 1px; }
+        .pt-h2i-crop-grid-h2 { left: 0; right: 0; top: 66.666%; height: 1px; }
+        .pt-h2i-crop-h { position: absolute; width: 13px; height: 13px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.4); transform: translate(-50%, -50%); }
+        .pt-h2i-crop-h[data-handle="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+        .pt-h2i-crop-h[data-handle="n"]  { left: 50%; top: 0; cursor: ns-resize; }
+        .pt-h2i-crop-h[data-handle="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+        .pt-h2i-crop-h[data-handle="e"]  { left: 100%; top: 50%; cursor: ew-resize; }
+        .pt-h2i-crop-h[data-handle="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+        .pt-h2i-crop-h[data-handle="s"]  { left: 50%; top: 100%; cursor: ns-resize; }
+        .pt-h2i-crop-h[data-handle="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+        .pt-h2i-crop-h[data-handle="w"]  { left: 0; top: 50%; cursor: ew-resize; }
+        .pt-h2i-crop-coords { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; }
+        .pt-h2i-crop-coords label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-weight: 600; }
+        .pt-h2i-crop-coords input { width: 74px !important; padding: 4px 6px !important; font-size: 12px; }
         .pt-bs-radio-card {
           display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
           border: 1px solid var(--border, #334155); border-radius: 10px;
@@ -117,8 +143,8 @@
         }
         .pt-bs-links-tbl th { font-size: 11px; text-transform: uppercase; color: var(--text-muted, #94a3b8); }
         .pt-bs-url-cell { word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
-        @media (max-width: 760px) {
-          .pt-bs-grid-2, .pt-bs-grid-3, .pt-bs-grid-storage { grid-template-columns: 1fr; }
+        @media (max-width: 780px) {
+          .pt-bs-grid-2, .pt-bs-grid-3, .pt-bs-grid-4, .pt-bs-grid-storage { grid-template-columns: 1fr; }
         }
       `;
       document.head.appendChild(st);
@@ -393,7 +419,8 @@
     const defaultTpl = prefs.url_template || "redirect_https";
     const defaultWidth = Number(prefs.width || 640);
     const defaultFmt = prefs.format || "png";
-    const defaultScale = Number(prefs.scale || 1);
+    const defaultScale = Number(prefs.scale || 2);
+    const defaultQuality = Number(prefs.quality || 95);
     const defaultPrefix = prefs.storage_prefix || "";
     const defaultAccId = Number(prefs.storage_account_id || (storageAccounts[0]?.id || 0));
 
@@ -516,43 +543,104 @@
           </div>
         </div>
 
-        <div class="pt-bs-grid-3">
+        <div class="pt-bs-grid-4">
           <div class="form-group" style="margin:0;">
             <label for="pt-h2i-width" style="font-size:12px;">Width (px)</label>
             <select id="pt-h2i-width">
-              ${[550, 600, 640, 700, 800].map((w) => `<option value="${w}" ${w === defaultWidth ? "selected" : ""}>${w}px</option>`).join("")}
+              ${[550, 600, 640, 700, 800, 900, 1000].map((w) => `<option value="${w}" ${w === defaultWidth ? "selected" : ""}>${w}px</option>`).join("")}
             </select>
           </div>
           <div class="form-group" style="margin:0;">
             <label for="pt-h2i-format" style="font-size:12px;">Image Format</label>
             <select id="pt-h2i-format">
-              <option value="png" ${defaultFmt === "png" ? "selected" : ""}>PNG (sharpest text)</option>
-              <option value="jpg" ${defaultFmt === "jpg" ? "selected" : ""}>JPG (smaller size)</option>
-              <option value="webp" ${defaultFmt === "webp" ? "selected" : ""}>WebP</option>
+              <option value="png" ${defaultFmt === "png" ? "selected" : ""}>PNG (Lossless · Sharpest)</option>
+              <option value="jpg" ${defaultFmt === "jpg" ? "selected" : ""}>JPG (High Quality · 4:4:4)</option>
+              <option value="webp" ${defaultFmt === "webp" ? "selected" : ""}>WebP (Modern · Crisp)</option>
             </select>
           </div>
           <div class="form-group" style="margin:0;">
             <label for="pt-h2i-scale" style="font-size:12px;">Resolution</label>
             <select id="pt-h2i-scale">
               <option value="1" ${defaultScale === 1 ? "selected" : ""}>1x (Standard)</option>
-              <option value="2" ${defaultScale === 2 ? "selected" : ""}>2x (Retina / HD)</option>
+              <option value="2" ${defaultScale === 2 ? "selected" : ""}>2x (HD / Retina)</option>
+              <option value="3" ${defaultScale === 3 ? "selected" : ""}>3x (Ultra HD · Sharpest)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label for="pt-h2i-quality" style="font-size:12px;">Image Quality</label>
+            <select id="pt-h2i-quality">
+              <option value="100" ${defaultQuality >= 100 ? "selected" : ""}>Max / Lossless (100%)</option>
+              <option value="95" ${defaultQuality >= 92 && defaultQuality < 100 ? "selected" : ""}>High Quality (95% · 4:4:4)</option>
+              <option value="88" ${defaultQuality >= 82 && defaultQuality < 92 ? "selected" : ""}>Balanced (88%)</option>
+              <option value="78" ${defaultQuality < 82 ? "selected" : ""}>Compact (78%)</option>
             </select>
           </div>
         </div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
           <button type="button" class="btn btn-primary btn-sm" id="pt-h2i-convert-apply">Convert &amp; Replace Email Body</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-open-crop" style="border-color:var(--primary,#3b82f6);color:var(--primary,#3b82f6);font-weight:600;">&#9986; Render &amp; Crop Image</button>
           <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-convert-preview">Convert &amp; Preview Only</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-hq-preset" title="Set PNG Lossless + 3x Ultra HD + 100% Max Quality">&#10024; Ultra HD Preset</button>
           <button type="button" class="btn btn-ghost btn-sm ${_h2iLastBackupHtml ? "" : "hidden"}" id="pt-h2i-undo">&#8617; Restore Previous HTML</button>
         </div>
 
         <div id="pt-h2i-status"></div>
 
+        <div id="pt-h2i-crop-panel" class="pt-h2i-crop-panel hidden">
+          <div class="pt-h2i-crop-bar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="pt-h2i-crop-badge" id="pt-h2i-crop-badge">Crop: —</span>
+              <span style="font-size:12px;color:var(--text-muted);">Drag corners/edges to crop or draw anywhere on the image.</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-crop-autotrim" title="Automatically snap to creative content and remove outer whitespace margins">&#10024; Auto-Trim Margins</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-crop-reset">&#8634; Full Image</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-crop-close">Close Crop</button>
+            </div>
+          </div>
+          <div class="pt-h2i-crop-stage-outer">
+            <div class="pt-h2i-crop-wrap" id="pt-h2i-crop-wrap">
+              <img id="pt-h2i-crop-img" alt="Crop source preview">
+              <div class="pt-h2i-crop-mask" id="pt-h2i-mask-top"></div>
+              <div class="pt-h2i-crop-mask" id="pt-h2i-mask-bot"></div>
+              <div class="pt-h2i-crop-mask" id="pt-h2i-mask-left"></div>
+              <div class="pt-h2i-crop-mask" id="pt-h2i-mask-right"></div>
+              <div class="pt-h2i-crop-box" id="pt-h2i-crop-box">
+                <div class="pt-h2i-crop-grid-v1"></div>
+                <div class="pt-h2i-crop-grid-v2"></div>
+                <div class="pt-h2i-crop-grid-h1"></div>
+                <div class="pt-h2i-crop-grid-h2"></div>
+                <span class="pt-h2i-crop-h" data-handle="nw"></span>
+                <span class="pt-h2i-crop-h" data-handle="n"></span>
+                <span class="pt-h2i-crop-h" data-handle="ne"></span>
+                <span class="pt-h2i-crop-h" data-handle="e"></span>
+                <span class="pt-h2i-crop-h" data-handle="se"></span>
+                <span class="pt-h2i-crop-h" data-handle="s"></span>
+                <span class="pt-h2i-crop-h" data-handle="sw"></span>
+                <span class="pt-h2i-crop-h" data-handle="w"></span>
+              </div>
+            </div>
+          </div>
+          <div class="pt-h2i-crop-coords">
+            <label>X <input type="number" id="pt-h2i-cx" min="0" step="1"></label>
+            <label>Y <input type="number" id="pt-h2i-cy" min="0" step="1"></label>
+            <label>W <input type="number" id="pt-h2i-cw" min="16" step="1"></label>
+            <label>H <input type="number" id="pt-h2i-ch" min="16" step="1"></label>
+            <div style="flex:1;"></div>
+            <button type="button" class="btn btn-primary btn-sm" id="pt-h2i-crop-save-apply">&#10003; Save Cropped HQ &amp; Replace Body</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-crop-save-preview">Save Cropped &amp; Preview HTML</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-crop-download">&#128190; Download HQ Image</button>
+          </div>
+        </div>
+
         <div id="pt-h2i-result" class="hidden" style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <div id="pt-h2i-meta" style="font-size:12px;color:var(--text-muted);"></div>
-            <div style="display:flex;gap:6px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="btn btn-primary btn-sm" id="pt-h2i-apply-res">&#10003; Apply to Email Body</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-res-crop">&#9986; Crop Image</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-res-download">&#128190; Download HQ</button>
               <button type="button" class="btn btn-ghost btn-sm" id="pt-h2i-copy-res">Copy HTML</button>
             </div>
           </div>
@@ -649,11 +737,262 @@
       }
     });
 
-    const runConvert = async (autoApply) => {
+    // --- Interactive Crop Studio State & Helpers ---
+    const cropState = {
+      token: "",
+      dataUrl: "",
+      natW: 0,
+      natH: 0,
+      scale: defaultScale,
+      renderWidth: defaultWidth,
+      suggested: null,
+      rect: { x: 0, y: 0, w: 0, h: 0 },
+      lastResult: null,
+    };
+
+    const clampCrop = () => {
+      const { natW, natH } = cropState;
+      if (natW < 16 || natH < 16) return;
+      let { x, y, w, h } = cropState.rect;
+      w = Math.max(16, Math.min(natW, Math.round(w)));
+      h = Math.max(16, Math.min(natH, Math.round(h)));
+      x = Math.max(0, Math.min(natW - w, Math.round(x)));
+      y = Math.max(0, Math.min(natH - h, Math.round(y)));
+      cropState.rect = { x, y, w, h };
+    };
+
+    const syncCropUI = () => {
+      const { natW, natH, scale } = cropState;
+      if (!natW || !natH) return;
+      clampCrop();
+      const r = cropState.rect;
+      const lP = (r.x / natW) * 100;
+      const tP = (r.y / natH) * 100;
+      const wP = (r.w / natW) * 100;
+      const hP = (r.h / natH) * 100;
+      const rP = 100 - lP - wP;
+      const bP = 100 - tP - hP;
+
+      const box = document.getElementById("pt-h2i-crop-box");
+      const mTop = document.getElementById("pt-h2i-mask-top");
+      const mBot = document.getElementById("pt-h2i-mask-bot");
+      const mLeft = document.getElementById("pt-h2i-mask-left");
+      const mRight = document.getElementById("pt-h2i-mask-right");
+      if (box) { box.style.left = `${lP}%`; box.style.top = `${tP}%`; box.style.width = `${wP}%`; box.style.height = `${hP}%`; }
+      if (mTop) { mTop.style.left = "0"; mTop.style.top = "0"; mTop.style.width = "100%"; mTop.style.height = `${Math.max(0, tP)}%`; }
+      if (mBot) { mBot.style.left = "0"; mBot.style.bottom = "0"; mBot.style.width = "100%"; mBot.style.height = `${Math.max(0, bP)}%`; }
+      if (mLeft) { mLeft.style.left = "0"; mLeft.style.top = `${tP}%`; mLeft.style.width = `${Math.max(0, lP)}%`; mLeft.style.height = `${hP}%`; }
+      if (mRight) { mRight.style.right = "0"; mRight.style.top = `${tP}%`; mRight.style.width = `${Math.max(0, rP)}%`; mRight.style.height = `${hP}%`; }
+
+      const cx = document.getElementById("pt-h2i-cx");
+      const cy = document.getElementById("pt-h2i-cy");
+      const cw = document.getElementById("pt-h2i-cw");
+      const ch = document.getElementById("pt-h2i-ch");
+      if (cx && document.activeElement !== cx) cx.value = String(r.x);
+      if (cy && document.activeElement !== cy) cy.value = String(r.y);
+      if (cw && document.activeElement !== cw) cw.value = String(r.w);
+      if (ch && document.activeElement !== ch) ch.value = String(r.h);
+
+      const badge = document.getElementById("pt-h2i-crop-badge");
+      if (badge) {
+        const dw = Math.max(1, Math.round(r.w / (scale || 1)));
+        const dh = Math.max(1, Math.round(r.h / (scale || 1)));
+        const isCropped = r.x > 0 || r.y > 0 || r.w < natW || r.h < natH;
+        badge.textContent = `${isCropped ? "Cropped" : "Full"}: ${r.w}×${r.h} px · Email Display ${dw}×${dh} px (${scale}x)`;
+      }
+    };
+
+    const bindCropDrag = () => {
+      const wrap = document.getElementById("pt-h2i-crop-wrap");
+      const img = document.getElementById("pt-h2i-crop-img");
+      if (!wrap || !img || wrap.dataset.cropBound) return;
+      wrap.dataset.cropBound = "1";
+      let drag = null;
+
+      wrap.addEventListener("pointerdown", (e) => {
+        if (!cropState.natW || !cropState.natH) return;
+        e.preventDefault();
+        const ir = img.getBoundingClientRect();
+        if (ir.width < 10 || ir.height < 10) return;
+        const sx = cropState.natW / ir.width;
+        const sy = cropState.natH / ir.height;
+        const px = Math.max(0, Math.min(cropState.natW, (e.clientX - ir.left) * sx));
+        const py = Math.max(0, Math.min(cropState.natH, (e.clientY - ir.top) * sy));
+        const handleEl = e.target.closest?.(".pt-h2i-crop-h");
+        const boxEl = e.target.closest?.("#pt-h2i-crop-box");
+        let mode = "draw";
+        if (handleEl) mode = handleEl.dataset.handle;
+        else if (boxEl) mode = "move";
+        drag = {
+          mode,
+          startX: e.clientX,
+          startY: e.clientY,
+          anchorPx: px,
+          anchorPy: py,
+          sx,
+          sy,
+          orig: { ...cropState.rect },
+        };
+        if (mode === "draw") {
+          cropState.rect = { x: Math.round(px), y: Math.round(py), w: 16, h: 16 };
+          syncCropUI();
+        }
+        try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      wrap.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        e.preventDefault();
+        const { mode, startX, startY, anchorPx, anchorPy, sx, sy, orig } = drag;
+        const dx = (e.clientX - startX) * sx;
+        const dy = (e.clientY - startY) * sy;
+        const { natW, natH } = cropState;
+        const minSz = 24;
+
+        if (mode === "move") {
+          cropState.rect.x = Math.max(0, Math.min(natW - orig.w, Math.round(orig.x + dx)));
+          cropState.rect.y = Math.max(0, Math.min(natH - orig.h, Math.round(orig.y + dy)));
+        } else if (mode === "draw") {
+          const curX = Math.max(0, Math.min(natW, anchorPx + dx));
+          const curY = Math.max(0, Math.min(natH, anchorPy + dy));
+          const x1 = Math.min(anchorPx, curX);
+          const y1 = Math.min(anchorPy, curY);
+          const x2 = Math.max(anchorPx, curX);
+          const y2 = Math.max(anchorPy, curY);
+          cropState.rect = { x: Math.round(x1), y: Math.round(y1), w: Math.max(minSz, Math.round(x2 - x1)), h: Math.max(minSz, Math.round(y2 - y1)) };
+        } else {
+          let x1 = orig.x;
+          let y1 = orig.y;
+          let x2 = orig.x + orig.w;
+          let y2 = orig.y + orig.h;
+          if (mode.includes("w")) x1 = Math.max(0, Math.min(x2 - minSz, orig.x + dx));
+          if (mode.includes("e")) x2 = Math.min(natW, Math.max(x1 + minSz, orig.x + orig.w + dx));
+          if (mode.includes("n")) y1 = Math.max(0, Math.min(y2 - minSz, orig.y + dy));
+          if (mode.includes("s")) y2 = Math.min(natH, Math.max(y1 + minSz, orig.y + orig.h + dy));
+          cropState.rect = { x: Math.round(x1), y: Math.round(y1), w: Math.round(x2 - x1), h: Math.round(y2 - y1) };
+        }
+        syncCropUI();
+      });
+
+      const endDrag = (e) => {
+        if (!drag) return;
+        drag = null;
+        try { wrap.releasePointerCapture(e.pointerId); } catch (_) {}
+      };
+      wrap.addEventListener("pointerup", endDrag);
+      wrap.addEventListener("pointercancel", endDrag);
+    };
+    bindCropDrag();
+
+    ["pt-h2i-cx", "pt-h2i-cy", "pt-h2i-cw", "pt-h2i-ch"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("change", () => {
+        cropState.rect = {
+          x: Number(document.getElementById("pt-h2i-cx")?.value || 0),
+          y: Number(document.getElementById("pt-h2i-cy")?.value || 0),
+          w: Number(document.getElementById("pt-h2i-cw")?.value || cropState.natW),
+          h: Number(document.getElementById("pt-h2i-ch")?.value || cropState.natH),
+        };
+        syncCropUI();
+      });
+    });
+
+    const downloadCanvasCropped = () => {
+      const imgEl = document.getElementById("pt-h2i-crop-img");
+      if (!imgEl || !cropState.natW || !cropState.natH) return;
+      clampCrop();
+      const r = cropState.rect;
+      const fmt = (document.getElementById("pt-h2i-format")?.value || "png").toLowerCase();
+      const qual = Math.max(60, Math.min(100, Number(document.getElementById("pt-h2i-quality")?.value || 95)));
+      const mime = fmt === "jpg" ? "image/jpeg" : (fmt === "webp" ? "image/webp" : "image/png");
+      const ext = fmt === "jpg" ? "jpg" : (fmt === "webp" ? "webp" : "png");
+      const canvas = document.createElement("canvas");
+      canvas.width = r.w;
+      canvas.height = r.h;
+      const c2d = canvas.getContext("2d");
+      if (!c2d) return;
+      c2d.imageSmoothingEnabled = true;
+      c2d.imageSmoothingQuality = "high";
+      if (fmt === "jpg") {
+        c2d.fillStyle = "#ffffff";
+        c2d.fillRect(0, 0, r.w, r.h);
+      }
+      c2d.drawImage(imgEl, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+      const qArg = fmt === "png" ? undefined : Math.min(1, Math.max(0.6, qual / 100));
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `creative_hq_${r.w}x${r.h}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        _toast(`Saved high-quality image (${r.w}×${r.h}px · ${ext.toUpperCase()})`);
+      }, mime, qArg);
+    };
+
+    const downloadResultImage = () => {
+      const res = cropState.lastResult;
+      if (!res) return;
+      const url = res.preview_url || res.img_src || "";
+      if (!url) return;
+      const ext = (res.stored_name?.split(".").pop() || document.getElementById("pt-h2i-format")?.value || "png").toLowerCase();
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `creative_hq_${res.width || 0}x${res.height || 0}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      _toast(`Downloaded high-quality image (${res.width}×${res.height}px)`);
+    };
+
+    const openCropStudio = async () => {
+      const st = document.getElementById("pt-h2i-status");
+      const btnCrop = document.getElementById("pt-h2i-open-crop");
+      const width = Number(document.getElementById("pt-h2i-width")?.value || 640);
+      const scale = Number(document.getElementById("pt-h2i-scale")?.value || 2);
+      const htmlNow = rawHtml;
+
+      if (btnCrop) btnCrop.disabled = true;
+      if (st) st.innerHTML = `<div class="pt-bs-msg">&#9203; Rendering crisp ${scale}x lossless preview for cropping…</div>`;
+      try {
+        const res = await window.API.post("/api/body/html-to-image/preview", { html: htmlNow, width, scale });
+        cropState.token = res.preview_token || "";
+        cropState.dataUrl = res.preview_url || "";
+        cropState.natW = Number(res.width || 0);
+        cropState.natH = Number(res.height || 0);
+        cropState.scale = Number(res.scale || scale);
+        cropState.renderWidth = Number(res.render_width || width);
+        cropState.suggested = res.suggested_crop || { x: 0, y: 0, w: cropState.natW, h: cropState.natH };
+        cropState.rect = { x: 0, y: 0, w: cropState.natW, h: cropState.natH };
+
+        const panel = document.getElementById("pt-h2i-crop-panel");
+        const img = document.getElementById("pt-h2i-crop-img");
+        if (img) {
+          img.onload = () => syncCropUI();
+          img.src = cropState.dataUrl;
+        }
+        panel?.classList.remove("hidden");
+        syncCropUI();
+        if (st) st.innerHTML = `<div class="pt-bs-msg ok">&#10003; Preview ready (${cropState.natW}×${cropState.natH}px · ${cropState.scale}x lossless) — drag to crop, click <b>Auto-Trim Margins</b>, or save / download HQ image below.</div>`;
+      } catch (e) {
+        if (st) st.innerHTML = `<div class="pt-bs-msg err">${_esc(e.message || "Could not render preview")}</div>`;
+      } finally {
+        if (btnCrop) btnCrop.disabled = false;
+      }
+    };
+
+    const runConvert = async (autoApply, useCrop = false) => {
       const dest = document.querySelector('input[name="pt-h2i-dest"]:checked')?.value || "server";
       const btn1 = document.getElementById("pt-h2i-convert-apply");
       const btn2 = document.getElementById("pt-h2i-convert-preview");
+      const btnC1 = document.getElementById("pt-h2i-crop-save-apply");
+      const btnC2 = document.getElementById("pt-h2i-crop-save-preview");
       const st = document.getElementById("pt-h2i-status");
+      const widthVal = Number(document.getElementById("pt-h2i-width")?.value || 640);
+      const scaleVal = Number(document.getElementById("pt-h2i-scale")?.value || 2);
+      const qualityVal = Number(document.getElementById("pt-h2i-quality")?.value || 95);
       const payload = {
         html: rawHtml,
         destination: dest,
@@ -661,15 +1000,30 @@
         storage_account_id: dest === "storage" ? Number(document.getElementById("pt-h2i-storage-acc")?.value || 0) : 0,
         storage_bucket: dest === "storage" ? (document.getElementById("pt-h2i-storage-bucket")?.value || "") : "",
         storage_prefix: dest === "storage" ? (document.getElementById("pt-h2i-storage-prefix")?.value || "").trim() : "",
-        width: Number(document.getElementById("pt-h2i-width")?.value || 640),
+        width: widthVal,
         format: document.getElementById("pt-h2i-format")?.value || "png",
-        scale: Number(document.getElementById("pt-h2i-scale")?.value || 1),
+        scale: scaleVal,
+        quality: qualityVal,
         click_href: (document.getElementById("pt-h2i-click-href")?.value || "").trim(),
         include_unsub: Boolean(document.getElementById("pt-h2i-inc-unsub")?.checked),
         unsub_href: (document.getElementById("pt-h2i-unsub-href")?.value || "").trim(),
         include_open: Boolean(document.getElementById("pt-h2i-inc-open")?.checked),
         open_src: (document.getElementById("pt-h2i-open-src")?.value || "").trim(),
       };
+      if (useCrop && cropState.natW > 0 && cropState.natH > 0) {
+        clampCrop();
+        payload.crop = {
+          x: cropState.rect.x,
+          y: cropState.rect.y,
+          w: cropState.rect.w,
+          h: cropState.rect.h,
+          src_w: cropState.natW,
+          src_h: cropState.natH,
+        };
+        if (cropState.token && cropState.renderWidth === widthVal && cropState.scale === scaleVal) {
+          payload.preview_token = cropState.token;
+        }
+      }
       try {
         localStorage.setItem("mf_h2i_prefs", JSON.stringify({
           destination: dest,
@@ -679,15 +1033,16 @@
           width: payload.width,
           format: payload.format,
           scale: payload.scale,
+          quality: payload.quality,
         }));
       } catch (_) {}
 
-      if (btn1) btn1.disabled = true;
-      if (btn2) btn2.disabled = true;
-      if (st) st.innerHTML = `<div class="pt-bs-msg">&#9203; Rendering HTML creative to image &amp; uploading to ${dest === "storage" ? "Storage Account" : "App Server"}…</div>`;
+      [btn1, btn2, btnC1, btnC2].forEach((b) => { if (b) b.disabled = true; });
+      if (st) st.innerHTML = `<div class="pt-bs-msg">&#9203; ${useCrop ? "Cropping &amp; encoding high-quality image" : "Rendering HTML creative to high-quality image"} &amp; uploading to ${dest === "storage" ? "Storage Account" : "App Server"}…</div>`;
 
       try {
         const res = await window.API.post("/api/body/html-to-image", payload);
+        cropState.lastResult = res;
         const resBox = document.getElementById("pt-h2i-result");
         const imgEl = document.getElementById("pt-h2i-preview-img");
         const outTa = document.getElementById("pt-h2i-out-html");
@@ -698,14 +1053,15 @@
         const hostNote = res.destination === "storage"
           ? `Storage: ${res.storage?.account_name || ""} (${res.storage?.provider || ""})`
           : `App Server (${res.stored_name})`;
-        if (metaEl) metaEl.innerHTML = `<b>${res.width}&times;${res.height}px</b> · ${kb} KB · ${_esc(hostNote)} · <code>${_esc(res.img_src || "")}</code>`;
+        const hqTag = `${res.scale || scaleVal}x · Q${res.quality || qualityVal}${res.cropped ? " · Cropped" : ""}`;
+        if (metaEl) metaEl.innerHTML = `<b>${res.width}&times;${res.height}px</b> (${hqTag}) · ${kb} KB · ${_esc(hostNote)} · <code>${_esc(res.img_src || "")}</code>`;
         resBox?.classList.remove("hidden");
 
         if (autoApply) {
           _h2iLastBackupHtml = bodyEl.value || rawHtml;
           ctx.setBody(res.html || "", { ensureHtml: true, saveUndo: true });
           document.getElementById("pt-h2i-undo")?.classList.remove("hidden");
-          _toast(`Converted creative to image (${res.width}×${res.height}px, ${kb} KB) & updated Test Body`);
+          _toast(`Converted creative to HQ image (${res.width}×${res.height}px, ${kb} KB${res.cropped ? ", cropped" : ""}) & updated Test Body`);
           if (st) st.innerHTML = `<div class="pt-bs-msg ok">&#10003; Converted &amp; applied to Test Body!${res.worker_warning ? ` · &#9888; ${_esc(res.worker_warning)}` : ""}</div>`;
         } else {
           if (st) st.innerHTML = `<div class="pt-bs-msg ok">&#10003; Rendered &amp; uploaded — review preview below and click <b>Apply to Email Body</b>.${res.worker_warning ? ` · &#9888; ${_esc(res.worker_warning)}` : ""}</div>`;
@@ -713,13 +1069,50 @@
       } catch (e) {
         if (st) st.innerHTML = `<div class="pt-bs-msg err">${_esc(e.message || "Conversion failed")}</div>`;
       } finally {
-        if (btn1) btn1.disabled = false;
-        if (btn2) btn2.disabled = false;
+        [btn1, btn2, btnC1, btnC2].forEach((b) => { if (b) b.disabled = false; });
       }
     };
 
-    document.getElementById("pt-h2i-convert-apply")?.addEventListener("click", () => runConvert(true));
-    document.getElementById("pt-h2i-convert-preview")?.addEventListener("click", () => runConvert(false));
+    document.getElementById("pt-h2i-convert-apply")?.addEventListener("click", () => runConvert(true, false));
+    document.getElementById("pt-h2i-convert-preview")?.addEventListener("click", () => runConvert(false, false));
+    document.getElementById("pt-h2i-open-crop")?.addEventListener("click", () => openCropStudio());
+    document.getElementById("pt-h2i-res-crop")?.addEventListener("click", () => {
+      const panel = document.getElementById("pt-h2i-crop-panel");
+      if (cropState.dataUrl && panel) {
+        panel.classList.remove("hidden");
+        syncCropUI();
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else {
+        openCropStudio();
+      }
+    });
+    document.getElementById("pt-h2i-hq-preset")?.addEventListener("click", () => {
+      const f = document.getElementById("pt-h2i-format");
+      const s = document.getElementById("pt-h2i-scale");
+      const q = document.getElementById("pt-h2i-quality");
+      if (f) f.value = "png";
+      if (s) s.value = "3";
+      if (q) q.value = "100";
+      const st = document.getElementById("pt-h2i-status");
+      if (st) st.innerHTML = `<div class="pt-bs-msg ok">&#10024; Ultra HD Preset selected: <b>PNG Lossless · 3x Ultra HD · 100% Max Quality</b>.</div>`;
+    });
+    document.getElementById("pt-h2i-crop-autotrim")?.addEventListener("click", () => {
+      if (cropState.suggested) {
+        cropState.rect = { ...cropState.suggested };
+        syncCropUI();
+      }
+    });
+    document.getElementById("pt-h2i-crop-reset")?.addEventListener("click", () => {
+      cropState.rect = { x: 0, y: 0, w: cropState.natW, h: cropState.natH };
+      syncCropUI();
+    });
+    document.getElementById("pt-h2i-crop-close")?.addEventListener("click", () => {
+      document.getElementById("pt-h2i-crop-panel")?.classList.add("hidden");
+    });
+    document.getElementById("pt-h2i-crop-save-apply")?.addEventListener("click", () => runConvert(true, true));
+    document.getElementById("pt-h2i-crop-save-preview")?.addEventListener("click", () => runConvert(false, true));
+    document.getElementById("pt-h2i-crop-download")?.addEventListener("click", () => downloadCanvasCropped());
+    document.getElementById("pt-h2i-res-download")?.addEventListener("click", () => downloadResultImage());
     document.getElementById("pt-h2i-apply-res")?.addEventListener("click", () => {
       const outTa = document.getElementById("pt-h2i-out-html");
       if (outTa && outTa.value.trim()) {

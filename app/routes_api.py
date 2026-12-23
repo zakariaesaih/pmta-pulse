@@ -3378,6 +3378,27 @@ def api_body_storage_create_bucket(account_id: int):
         return jsonify({"ok": False, "error": str(exc)[:260]}), 502
 
 
+@api_bp.post("/body/html-to-image/preview")
+@login_required
+def api_body_html_to_image_preview():
+    import requests
+
+    data = request.get_json(silent=True) or {}
+    if not str(data.get("html") or "").strip():
+        return jsonify({"ok": False, "error": "Email Body HTML is empty — select a creative or paste HTML first."}), 400
+    try:
+        base, headers = _main_app_bridge_cfg()
+        resp = requests.post(f"{base}/api/jm/internal/body/html-to-image/preview", json=data, headers=headers, timeout=90)
+        body = resp.json() if "json" in (resp.headers.get("content-type") or "").lower() else {}
+        if resp.status_code >= 400:
+            return jsonify({"ok": False, "error": body.get("error") or f"HTTP {resp.status_code}"}), max(400, resp.status_code)
+        body.setdefault("ok", True)
+        return jsonify(body), 200
+    except Exception as exc:
+        log.exception("HTML-to-Image preview via Main App failed")
+        return jsonify({"ok": False, "error": str(exc)[:260]}), 502
+
+
 @api_bp.post("/body/html-to-image")
 @login_required
 def api_body_html_to_image():
