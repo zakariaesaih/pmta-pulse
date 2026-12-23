@@ -2594,6 +2594,12 @@ def office_mark_warmed_up(account_id: int):
                     bm = row_to_dict(cur.fetchone())
         else:
             bm = upsert_warmup_bookmark(account_id, {"status": "warmed_up", "auto_daily": False})
+        with get_app_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE office_auto_warmup_configs SET enabled = FALSE, status = 'completed', updated_at = NOW() WHERE account_id = %s",
+                    (account_id,),
+                )
         if cleanup:
             cleanup_office_test_vmtas(account_id=account_id)
         invalidate_discovery_cache("office_accounts")
@@ -2652,11 +2658,19 @@ def office_set_warmup_label(account_id: int):
     data = request.get_json(silent=True) or {}
     try:
         assert_office_account_not_paused(account_id, "change warmup label")
+        lbl_val = sanitize_str(data.get("label") or "none", 30)
         res = set_office_warmup_label(
             account_id,
-            sanitize_str(data.get("label") or "none", 30),
+            lbl_val,
             cleanup_vmtas=bool(data.get("cleanup_vmtas", False)),
         )
+        if lbl_val.lower() == "warmed_up":
+            with get_app_conn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE office_auto_warmup_configs SET enabled = FALSE, status = 'completed', updated_at = NOW() WHERE account_id = %s",
+                        (account_id,),
+                    )
         invalidate_discovery_cache("office_accounts")
         return jsonify(res)
     except Exception as exc:

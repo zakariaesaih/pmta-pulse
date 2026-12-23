@@ -1572,7 +1572,11 @@ def execute_auto_warmup_cycle(config_id: int, *, trigger: str = "manual") -> dic
                         cur.execute(
                             """
                             UPDATE office_auto_warmup_configs
-                            SET status = 'aborted_spam', last_status_summary = %s, updated_at = NOW()
+                            SET status = 'aborted_spam',
+                                last_run_date = CURRENT_DATE,
+                                last_run_at = NOW(),
+                                last_status_summary = %s,
+                                updated_at = NOW()
                             WHERE id = %s
                             """,
                             (summary, int(config_id)),
@@ -2085,6 +2089,9 @@ def check_due_auto_warmups() -> None:
                   AND warmup_list_id IS NOT NULL
                   AND (target_days = 0 OR current_day < target_days)
                   AND (last_run_date IS NULL OR last_run_date < CURRENT_DATE)
+                  AND account_id NOT IN (
+                      SELECT account_id FROM office_warmup_bookmarks WHERE status = 'warmed_up'
+                  )
                 ORDER BY id ASC
                 """
             )

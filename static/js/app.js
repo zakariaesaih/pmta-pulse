@@ -194,7 +194,7 @@ const App = {
     isp_heatmap: ["/static/js/isp-heatmap-page.js?v=2026121002"],
     history: ["/static/js/pages_ops.js?v=2026121901"],
     mailboxes: ["/static/js/pages_ops.js?v=2026121901"],
-    office: ["/static/js/pages_office.js?v=2026122001", "/static/js/office-warmup-cc.js?v=2026121206"],
+    office: ["/static/js/pages_office.js?v=2026122303", "/static/js/office-warmup-cc.js?v=2026122303"],
     autopilot: ["/static/js/ai-autopilot-page.js?v=2026120601"],
   },
 

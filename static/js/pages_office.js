@@ -2917,34 +2917,47 @@ const PagesOffice = {
       const maxBarVol = Math.max(cap, ...chartItems.map((x) => x.vol), 1);
       const fmtShort = (v) => v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(v);
       const heroBadgeCls = (!resetChecked && savedCompleted > 0 && (nextCalc.vol > start || targetReached)) ? "badge-amber" : "badge-green";
-      const capTopPx = Math.max(16, Math.round(22 + (1 - Math.min(1, cap / maxBarVol)) * 90));
+      // Build clean, zero-overlap SVG Ramp Chart
+      const svgW = 720, svgH = 195, padL = 36, padR = 16, padT = 32, padB = 40;
+      const plotW = svgW - padL - padR, plotH = svgH - padT - padB;
+      const slotW = plotW / Math.max(1, chartItems.length);
+      const barW = Math.min(44, slotW * 0.54);
+      const capY = padT + plotH - (Math.min(cap, maxBarVol) / maxBarVol) * plotH;
+      const svgBars = chartItems.map((it, idx) => {
+        const cx = padL + idx * slotW + slotW / 2;
+        const bh = Math.max(10, (it.vol / maxBarVol) * plotH);
+        const by = padT + plotH - bh;
+        const fill = it.isNext
+          ? (targetReached ? "#d97706" : "#2563eb")
+          : (it.isDone ? "#16a34a" : (it.pastTarget ? "#94a3b8" : "#60a5fa"));
+        const dayFill = it.isNext ? (targetReached ? "#d97706" : "#2563eb") : (it.isDone ? "#16a34a" : "#64748b");
+        const valY = Math.max(14, by - 6);
+        const tip = `Day ${it.d}: ${fmtNum(it.vol)} emails (${it.uNeed} users)${it.isDone ? " · Completed" : ""}${it.pastTarget ? " · Past target days" : ""}`;
+        return `
+          <g>
+            <title>${esc(tip)}</title>
+            <rect x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="6" fill="${fill}" opacity="${it.pastTarget ? "0.45" : "0.95"}" />
+            <text x="${cx.toFixed(1)}" y="${valY.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">${fmtShort(it.vol)}</text>
+            <text x="${cx.toFixed(1)}" y="${svgH - 20}" text-anchor="middle" font-size="11" font-weight="${it.isNext ? "800" : "600"}" fill="${dayFill}">${it.isNext ? "▶ " : (it.isDone ? "✓ " : "")}D${it.d}</text>
+            <text x="${cx.toFixed(1)}" y="${svgH - 6}" text-anchor="middle" font-size="10" fill="#94a3b8">${it.uNeed}u</text>
+          </g>`;
+      }).join("");
 
       document.getElementById("aw-sched-preview").innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span class="badge ${heroBadgeCls}" style="font-size:12px;padding:4px 10px;font-weight:700;">▶ Next Run: Day ${nextDay} = ${fmtNum(nextCalc.vol)} emails (${nextUsers}u)</span>
             ${nextCalc.capped ? `<span class="badge badge-amber" style="font-size:10.5px;">Capped at ${fmtNum(cap)}/day</span>` : ""}
             ${start > cap ? `<span class="badge badge-red" style="font-size:10.5px;">Start (${fmtNum(start)}) &gt; Max Cap (${fmtNum(cap)})</span>` : ""}
           </div>
-          <span style="font-size:11.5px;color:var(--text-muted);">Ceiling: <b>${fmtNum(cap)}/day</b> · ≤<b>${maxPer}/user</b></span>
+          <span style="font-size:11.5px;color:var(--text-muted);">🟢 Done · 🔵 Next · Ceiling: <b>${fmtNum(cap)}/day</b> · ≤<b>${maxPer}/user</b></span>
         </div>
-        <div class="ow-ramp-chart-wrap">
-          <div class="ow-ramp-cap-line" style="top:${capTopPx}px;"><span class="ow-ramp-cap-tag">Cap ${fmtNum(cap)}</span></div>
-          <div class="ow-ramp-bars">
-            ${chartItems.map((it) => {
-              const hPct = Math.max(8, Math.round((it.vol / maxBarVol) * 100));
-              const barCls = it.isNext ? (targetReached ? "next-warn" : "next") : (it.isDone ? "done" : (it.pastTarget ? "past" : ""));
-              const dayCls = it.isNext ? (targetReached ? "next-warn" : "next") : (it.isDone ? "done" : "");
-              return `
-                <div class="ow-ramp-col" title="Day ${it.d}: ${fmtNum(it.vol)} emails (${it.uNeed} users)${it.isDone ? " · Completed" : ""}${it.pastTarget ? " · Past target days" : ""}">
-                  <span class="ow-ramp-val ${it.isNext ? "next" : ""}">${fmtShort(it.vol)}</span>
-                  <div class="ow-ramp-track"><div class="ow-ramp-bar ${barCls}" style="height:${hPct}%;"></div></div>
-                  <div class="ow-ramp-day ${dayCls}">${it.isNext ? "▶ " : (it.isDone ? "✓ " : "")}D${it.d}</div>
-                  <div class="ow-ramp-u">${it.uNeed}u</div>
-                </div>
-              `;
-            }).join("")}
-          </div>
+        <div style="overflow-x:auto;padding-top:4px;">
+          <svg viewBox="0 0 ${svgW} ${svgH}" style="width:100%;min-width:460px;height:195px;display:block;color:var(--text);">
+            <line x1="${padL}" y1="${capY.toFixed(1)}" x2="${svgW - padR}" y2="${capY.toFixed(1)}" stroke="#d97706" stroke-dasharray="4 4" stroke-width="1.2" opacity="0.7" />
+            <text x="${svgW - padR}" y="13" text-anchor="end" font-size="10.5" font-weight="700" fill="#d97706">Daily Ceiling: ${fmtNum(cap)}/day</text>
+            ${svgBars}
+          </svg>
         </div>
       `;
 
@@ -3940,3 +3953,4 @@ const PagesOffice = {
     };
   },
 };
+window.PagesOffice = PagesOffice;
