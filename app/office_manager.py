@@ -1001,8 +1001,8 @@ def assert_office_account_warmed_up(account_id: int, action: str = "create users
         )
 
 
-def _sync_account_label_to_main_app(account_id: int, account_label: str) -> None:
-    """Best-effort sync of Warmed Up / Warming Up label back to Main App office_accounts.account_label."""
+def _sync_account_label_to_main_app(account_id: int, account_label: str) -> bool:
+    """Sync Warmed Up / Warming Up label back to Main App office_accounts.account_label."""
     import hashlib
     import hmac
     import os
@@ -1010,18 +1010,27 @@ def _sync_account_label_to_main_app(account_id: int, account_label: str) -> None
 
     key_src = str(SOURCE_ENCRYPTION_KEY or "").strip()
     if not key_src:
-        return
+        log.warning("Cannot sync account_label to Main App for account %s: SOURCE_ENCRYPTION_KEY empty", account_id)
+        return False
     base = os.getenv("MAILFLOW_INTERNAL_URL", "http://mailflow-jm:5000").rstrip("/")
     sig = hmac.new(key_src.encode("utf-8"), b"pmta-pulse-internal-bridge", hashlib.sha256).hexdigest()
     try:
-        requests.post(
+        r = requests.post(
             f"{base}/api/jm/internal/office/set-label",
             json={"account_id": int(account_id), "account_label": str(account_label or "").strip().lower()},
             headers={"X-Internal-Key": sig, "Content-Type": "application/json"},
             timeout=10,
         )
+        if r.status_code >= 400:
+            log.warning(
+                "Main App rejected account_label sync for account %s (%s): %s",
+                account_id, r.status_code, (r.text or "")[:200],
+            )
+            return False
+        return True
     except Exception as exc:
         log.warning("Could not sync account_label to Main App for account %s: %s", account_id, exc)
+        return False
 
 
 def create_office_multi_test_users(

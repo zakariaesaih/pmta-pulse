@@ -2602,8 +2602,10 @@ def office_mark_warmed_up(account_id: int):
                 )
         if cleanup:
             cleanup_office_test_vmtas(account_id=account_id)
+        from app.office_manager import _sync_account_label_to_main_app
+        main_app_synced = _sync_account_label_to_main_app(account_id, "warmed_up")
         invalidate_discovery_cache("office_accounts")
-        return jsonify({"ok": True, "bookmark": bm})
+        return jsonify({"ok": True, "bookmark": bm, "main_app_synced": bool(main_app_synced)})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)[:300]}), 400
 
