@@ -129,6 +129,23 @@
       .pmbv-att a:hover { border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); }
       .pmbv-empty { padding: 34px 18px; text-align: center; opacity: .72; font-size: 13px; }
       .pmbv-err { margin: 10px 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); color: #ef4444; font-size: 12px; }
+      .pmbv-sel-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border, #e2e8f0); background: rgba(148,163,184,0.06); font-size: 11.5px; flex-shrink: 0; min-height: 32px; box-sizing: border-box; }
+      .pmbv-sel-bar.has-sel { background: rgba(37,99,235,0.10); border-bottom-color: rgba(37,99,235,0.32); }
+      .pmbv-sel-lbl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; font-weight: 600; }
+      .pmbv-sel-hint { font-size: 10.5px; opacity: .62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pmbv-item-row { display: flex; align-items: flex-start; gap: 8px; }
+      .pmbv-item-body { flex: 1; min-width: 0; }
+      .pmbv-chk { width: 14px; height: 14px; margin-top: 2px; cursor: pointer; accent-color: #2563eb; flex-shrink: 0; }
+      .pmbv-item { user-select: none; }
+      .pmbv-item.selected { background: rgba(37,99,235,0.14) !important; box-shadow: inset 3px 0 0 #2563eb; }
+      .pmbv-item.active.selected { background: rgba(37,99,235,0.22) !important; }
+      .pmbv-cleanup-sec { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border, #e2e8f0); display: flex; flex-direction: column; gap: 5px; }
+      .pmbv-cleanup-title { font-size: 10px; font-weight: 800; opacity: .6; text-transform: uppercase; padding: 0 6px 2px; letter-spacing: .04em; }
+      .pmbv-cleanup-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 7px; border: 1px solid rgba(220,38,38,0.35); background: rgba(220,38,38,0.08); color: #dc2626; font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: left; transition: all .14s ease; }
+      .pmbv-cleanup-btn:hover:not(:disabled) { background: #dc2626; color: #fff; border-color: #dc2626; }
+      .pmbv-cleanup-btn:disabled { opacity: .42; cursor: not-allowed; }
+      [data-theme="dark"] .pmbv-cleanup-btn { color: #fca5a5; border-color: rgba(248,113,113,0.35); background: rgba(220,38,38,0.14); }
+      [data-theme="dark"] .pmbv-cleanup-btn:hover:not(:disabled) { background: #dc2626; color: #fff; }
     `;
     document.head.appendChild(s);
   }
@@ -252,6 +269,9 @@
       refreshing: false,
       liveAuto: false,
       newUids: new Set(),
+      selectedUids: new Set(),
+      anchorUid: null,
+      busyTag: '',
     };
 
     let overlay;
@@ -282,16 +302,49 @@
         }, 5000);
       }
     };
+    let dragSel = null;
+    let suppressNextClick = false;
+    const onWinMouseUp = () => {
+      if (!dragSel) return;
+      const moved = dragSel.moved;
+      const lastU = dragSel.lastUid;
+      dragSel = null;
+      if (moved) {
+        if (lastU) st.anchorUid = lastU;
+        suppressNextClick = true;
+        setTimeout(() => { suppressNextClick = false; }, 0);
+        render();
+      }
+    };
+    window.addEventListener('mouseup', onWinMouseUp);
+    const onK = (e) => {
+      if (!alive || document.getElementById('pulse-mbv-sub')) return;
+      const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+      const inInput = tag === 'input' || tag === 'textarea' || tag === 'select';
+      if (e.key === 'Escape') {
+        if (st.selectedUids.size > 0) { st.selectedUids.clear(); render(); return; }
+        if (!mountInto) close();
+        return;
+      }
+      if (!inInput && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && st.messages.length) {
+        e.preventDefault();
+        st.messages.forEach(m => st.selectedUids.add(String(m.uid)));
+        render();
+      } else if (!inInput && (e.key === 'Delete' || e.key === 'Backspace') && st.selectedUids.size > 0 && !st.busy) {
+        e.preventDefault();
+        doBatchDeleteSelected();
+      }
+    };
     const close = () => {
       alive = false;
       stopLiveTimer();
       if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
-      if (!mountInto) document.removeEventListener('keydown', onK);
+      window.removeEventListener('mouseup', onWinMouseUp);
+      document.removeEventListener('keydown', onK);
       overlay.remove();
     };
-    const onK = (e) => { if (e.key === 'Escape' && !document.getElementById('pulse-mbv-sub')) close(); };
+    document.addEventListener('keydown', onK);
     if (!mountInto) {
-      document.addEventListener('keydown', onK);
       overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     }
 
@@ -384,6 +437,8 @@
       st.error = '';
       st.msgError = '';
       st.newUids = new Set();
+      st.selectedUids = new Set();
+      st.anchorUid = null;
 
       const reqFolder = (keepInitialFolder && opts && opts.folder) ? String(opts.folder) : '';
       const cachedF = _PMBV_CACHE.folders.get(targetId);
@@ -538,6 +593,8 @@
         const incoming = res.messages || [];
         const arrived = incoming.filter(m => !prevUids.has(String(m.uid)));
         st.messages = incoming;
+        const liveUids = new Set(incoming.map(m => String(m.uid)));
+        Array.from(st.selectedUids).forEach(u => { if (!liveUids.has(u)) st.selectedUids.delete(u); });
         st.total = Number(res.total || 0);
         st.totalPages = Number(res.total_pages || 1);
         const fo = st.folders.find(f => f.name === folder);
@@ -586,6 +643,8 @@
       const folder = st.activeFolder;
       st.page = page || 1;
       st.error = '';
+      st.selectedUids = new Set();
+      st.anchorUid = null;
 
       const cachedL = (st.page === 1 && !st.query) ? _PMBV_CACHE.lists.get(`${targetId}|${folder}`) : null;
       if (cachedL && Array.isArray(cachedL.messages)) {
@@ -727,9 +786,96 @@
         st.activeUid = null;
         st.activeMsg = null;
         showMsg(r.action || (kind === 'archive' ? 'Archived' : 'Deleted'));
+        _clearPulseFolderCache(st.accountId, st.activeFolder, [st.activeUid]);
+        if (fo && fo.messages > 0) fo.messages -= 1;
         if (st.messages.length) await openMessage(st.messages[Math.min(idx, st.messages.length - 1)].uid);
       } catch (err) { showMsg('Error: ' + err.message); }
       finally { st.busy = false; render(); }
+    }
+
+    function _clearPulseFolderCache(mbId, folderName, deletedUids) {
+      if (!mbId) return;
+      _PMBV_CACHE.folders.delete(Number(mbId));
+      if (folderName) _PMBV_CACHE.lists.delete(`${mbId}|${folderName}`);
+      if (Array.isArray(deletedUids) && folderName) {
+        deletedUids.forEach(u => _PMBV_CACHE.msgs.delete(`${mbId}|${folderName}|${u}`));
+      } else if (folderName) {
+        const pref = `${mbId}|${folderName}|`;
+        Array.from(_PMBV_CACHE.msgs.keys()).forEach(k => { if (k.startsWith(pref)) _PMBV_CACHE.msgs.delete(k); });
+      }
+    }
+
+    async function doBatchDeleteSelected() {
+      const uids = Array.from(st.selectedUids);
+      if (!st.accountId || !uids.length) return;
+      const fo = st.folders.find(f => f.name === st.activeFolder);
+      const isTrash = fo && fo.role === 'trash';
+      const fLabel = (fo && fo.display_name) || st.activeFolder;
+      const verb = isTrash ? 'Permanently delete' : 'Delete';
+      if (!confirm(`${verb} ${uids.length} selected email${uids.length === 1 ? '' : 's'} from ${fLabel}?`)) return;
+      st.busy = true; st.busyTag = 'batch-delete'; render();
+      try {
+        const r = await API.post(`/api/mailboxes/viewer/accounts/${st.accountId}/messages/batch-delete`, {
+          folder: st.activeFolder, uids, permanent: isTrash,
+        });
+        const delSet = new Set(uids.map(String));
+        const removedUnread = st.messages.filter(m => delSet.has(String(m.uid)) && !m.seen).length;
+        st.messages = st.messages.filter(m => !delSet.has(String(m.uid)));
+        st.total = Math.max(0, st.total - uids.length);
+        if (fo) {
+          if (fo.messages != null) fo.messages = Math.max(0, Number(fo.messages) - uids.length);
+          if (fo.unseen != null) fo.unseen = Math.max(0, Number(fo.unseen) - removedUnread);
+        }
+        st.selectedUids.clear();
+        st.anchorUid = null;
+        if (st.activeUid && delSet.has(String(st.activeUid))) {
+          st.activeUid = null;
+          st.activeMsg = null;
+        }
+        _clearPulseFolderCache(st.accountId, st.activeFolder, uids);
+        showMsg(r.action || `Deleted ${uids.length} email(s)`);
+        if (!st.messages.length && st.total > 0) {
+          await loadMessages(Math.max(1, Math.min(st.page, Math.ceil(st.total / st.perPage))));
+        } else if (st.messages.length && !st.activeUid) {
+          await openMessage(st.messages[0].uid);
+        }
+      } catch (err) { showMsg('Error: ' + err.message); }
+      finally { st.busy = false; st.busyTag = ''; render(); }
+    }
+
+    async function doEmptyFolder(role) {
+      if (!st.accountId || st.busy) return;
+      const fObj = st.folders.find(f => f.role === role);
+      const folderName = (fObj && fObj.name) || (role === 'inbox' ? 'INBOX' : '');
+      const disp = (fObj && fObj.display_name) || (role === 'inbox' ? 'Inbox' : (role === 'spam' ? 'Spam' : 'Trash'));
+      const cnt = (fObj && fObj.messages != null) ? Number(fObj.messages) : null;
+      const curAcct = st.accounts.find(a => Number(a.id) === Number(st.accountId));
+      const acctLbl = curAcct ? curAcct.email : ('#' + st.accountId);
+      const cntTxt = cnt != null ? ` (${cnt} email${cnt === 1 ? '' : 's'})` : '';
+      if (!confirm(`Delete ALL emails in ${disp}${cntTxt} for ${acctLbl}?\n\nThis empties every page in ${disp} on the server.`)) return;
+      st.busy = true; st.busyTag = 'empty-' + role; render();
+      try {
+        const r = await API.post(`/api/mailboxes/viewer/accounts/${st.accountId}/folders/empty`, {
+          role, folder: folderName, permanent: true,
+        });
+        const realFolder = r.folder || folderName;
+        const targetFo = st.folders.find(f => f.role === role || (realFolder && f.name.toLowerCase() === realFolder.toLowerCase()));
+        if (targetFo) { targetFo.messages = 0; targetFo.unseen = 0; }
+        _clearPulseFolderCache(st.accountId, realFolder || st.activeFolder, null);
+        const isActive = (realFolder && st.activeFolder.toLowerCase() === realFolder.toLowerCase()) || (targetFo && targetFo.name === st.activeFolder);
+        if (isActive) {
+          st.messages = [];
+          st.total = 0;
+          st.totalPages = 1;
+          st.page = 1;
+          st.activeUid = null;
+          st.activeMsg = null;
+          st.selectedUids.clear();
+          st.anchorUid = null;
+        }
+        showMsg(r.action || `Emptied ${disp}`);
+      } catch (err) { showMsg('Error: ' + err.message); }
+      finally { st.busy = false; st.busyTag = ''; render(); }
     }
 
     function render() {
@@ -748,6 +894,11 @@
       const atts = (msg && Array.isArray(msg.attachments)) ? msg.attachments : [];
       const curFo = st.folders.find(f => f.name === st.activeFolder);
       const isTrash = curFo && curFo.role === 'trash';
+      const inboxFo = st.folders.find(f => f.role === 'inbox');
+      const spamFo = st.folders.find(f => f.role === 'spam');
+      const trashFo = st.folders.find(f => f.role === 'trash');
+      const selCount = st.selectedUids.size;
+      const allPageSelected = st.messages.length > 0 && st.messages.every(m => st.selectedUids.has(String(m.uid)));
       const previewUrl = msg ? `/api/mailboxes/viewer/accounts/${st.accountId}/messages/${encodeURIComponent(msg.uid)}/preview?folder=${encodeURIComponent(st.activeFolder)}&images=${st.allowImages ? 1 : 0}` : '';
 
       overlay.innerHTML = `
@@ -787,6 +938,27 @@
                   </button>
                 `).join('') || `<div class="pmbv-empty" style="padding:12px;">No folders</div>`
               )}
+              ${!st.loadingFolders && st.folders.length ? `
+                <div class="pmbv-cleanup-sec">
+                  <div class="pmbv-cleanup-title">Quick Cleanup</div>
+                  <button type="button" class="pmbv-cleanup-btn" id="pmbv-empty-inbox" ${(st.busy || (inboxFo && Number(inboxFo.messages || 0) === 0)) ? 'disabled' : ''} title="Delete every email in Inbox (all pages)">
+                    <span>🗑️ ${st.busyTag === 'empty-inbox' ? 'Deleting…' : 'Delete All Inbox'}</span>
+                    ${inboxFo && inboxFo.messages != null ? `<span class="pmbv-badge">${inboxFo.messages}</span>` : ''}
+                  </button>
+                  ${spamFo ? `
+                    <button type="button" class="pmbv-cleanup-btn" id="pmbv-empty-spam" ${(st.busy || Number(spamFo.messages || 0) === 0) ? 'disabled' : ''} title="Delete every email in Spam (all pages)">
+                      <span>🗑️ ${st.busyTag === 'empty-spam' ? 'Deleting…' : 'Delete All Spam'}</span>
+                      ${spamFo.messages != null ? `<span class="pmbv-badge">${spamFo.messages}</span>` : ''}
+                    </button>
+                  ` : ''}
+                  ${trashFo && Number(trashFo.messages || 0) > 0 ? `
+                    <button type="button" class="pmbv-cleanup-btn" id="pmbv-empty-trash" ${st.busy ? 'disabled' : ''} title="Permanently empty Trash">
+                      <span>🧹 ${st.busyTag === 'empty-trash' ? 'Emptying…' : 'Empty Trash'}</span>
+                      <span class="pmbv-badge">${trashFo.messages}</span>
+                    </button>
+                  ` : ''}
+                </div>
+              ` : ''}
             </div>
 
             <div class="pmbv-list-col">
@@ -798,20 +970,39 @@
                   <button type="button" class="btn btn-ghost btn-sm" id="pmbv-next-p" ${st.page >= st.totalPages ? 'disabled' : ''} style="padding:1px 6px;">›</button>
                 </div>
               </div>
+              ${st.messages.length ? `
+                <div class="pmbv-sel-bar ${selCount > 0 ? 'has-sel' : ''}" id="pmbv-sel-bar">
+                  <label class="pmbv-sel-lbl" title="Select all emails on this page (or use Ctrl / Shift + Click or Drag)">
+                    <input type="checkbox" class="pmbv-chk" id="pmbv-chk-all" style="margin-top:0" ${allPageSelected ? 'checked' : ''} />
+                    <span id="pmbv-sel-txt">${selCount > 0 ? `${selCount} selected` : 'Select page'}</span>
+                  </label>
+                  <div class="pmbv-row" style="gap:4px;">
+                    ${selCount > 0 ? `
+                      <button type="button" class="btn btn-ghost btn-sm" id="pmbv-sel-clr" style="padding:2px 6px;font-size:11px;">Clear</button>
+                      <button type="button" class="btn btn-danger btn-sm" id="pmbv-del-sel" ${st.busy ? 'disabled' : ''} style="padding:2px 8px;font-size:11px;">🗑️ ${st.busyTag === 'batch-delete' ? 'Deleting…' : `Delete (${selCount})`}</button>
+                    ` : `<span class="pmbv-sel-hint" title="Ctrl+Click toggles · Shift+Click selects range · Ctrl+Shift+Click/Drag adds range">Ctrl/Shift + mouse</span>`}
+                  </div>
+                </div>
+              ` : ''}
               <div class="pmbv-list">
                 ${st.error ? `<div class="pmbv-err">${esc(st.error)}</div>` : ''}
                 ${st.loadingMessages ? `<div class="pmbv-empty">⏳ Loading emails…</div>` : (
-                  st.messages.length ? st.messages.map(m => `
-                    <div class="pmbv-item ${m.uid === st.activeUid ? 'active' : ''} ${m.seen ? '' : 'unread'}" data-pmbv-u="${escAttr(m.uid)}">
-                      <div style="display:flex;justify-content:space-between;gap:6px;font-size:12px;">
-                        <span class="pmbv-from" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${m.seen ? '' : '<span class="pmbv-dot"></span>'}${esc(shortSender(m.from))}</span>
-                        <span style="font-size:10.5px;opacity:.7;white-space:nowrap;">${esc(fmtShortDate(m.date))}</span>
-                      </div>
-                      <div class="pmbv-subj" style="font-size:12.5px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.subject)}</div>
-                      <div style="font-size:10.5px;opacity:.68;margin-top:3px;display:flex;gap:8px;">
-                        ${m.has_attachments ? '<span>📎</span>' : ''}
-                        ${m.size ? `<span>${fmtSize(m.size)}</span>` : ''}
-                        <span class="mono">#${esc(m.uid)}</span>
+                  st.messages.length ? st.messages.map((m, idx) => `
+                    <div class="pmbv-item ${m.uid === st.activeUid ? 'active' : ''} ${st.selectedUids.has(String(m.uid)) ? 'selected' : ''} ${m.seen ? '' : 'unread'}" data-pmbv-u="${escAttr(m.uid)}" data-pmbv-idx="${idx}">
+                      <div class="pmbv-item-row">
+                        <input type="checkbox" class="pmbv-chk" data-pmbv-chk="${escAttr(m.uid)}" ${st.selectedUids.has(String(m.uid)) ? 'checked' : ''} aria-label="Select email" />
+                        <div class="pmbv-item-body">
+                          <div style="display:flex;justify-content:space-between;gap:6px;font-size:12px;">
+                            <span class="pmbv-from" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${m.seen ? '' : '<span class="pmbv-dot"></span>'}${esc(shortSender(m.from))}</span>
+                            <span style="font-size:10.5px;opacity:.7;white-space:nowrap;">${esc(fmtShortDate(m.date))}</span>
+                          </div>
+                          <div class="pmbv-subj" style="font-size:12.5px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.subject)}</div>
+                          <div style="font-size:10.5px;opacity:.68;margin-top:3px;display:flex;gap:8px;">
+                            ${m.has_attachments ? '<span>📎</span>' : ''}
+                            ${m.size ? `<span>${fmtSize(m.size)}</span>` : ''}
+                            <span class="mono">#${esc(m.uid)}</span>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   `).join('') : `<div class="pmbv-empty">${st.query ? 'No emails matched.' : 'Folder is empty.'}</div>`
@@ -906,16 +1097,121 @@
         st.activeFolder = b.dataset.pmbvF;
         st.activeUid = null;
         st.activeMsg = null;
+        st.selectedUids.clear();
+        st.anchorUid = null;
         loadMessages(1);
       }));
+      overlay.querySelector('#pmbv-empty-inbox')?.addEventListener('click', () => doEmptyFolder('inbox'));
+      overlay.querySelector('#pmbv-empty-spam')?.addEventListener('click', () => doEmptyFolder('spam'));
+      overlay.querySelector('#pmbv-empty-trash')?.addEventListener('click', () => doEmptyFolder('trash'));
+      overlay.querySelector('#pmbv-chk-all')?.addEventListener('change', (e) => {
+        if (e.target.checked) st.messages.forEach(m => st.selectedUids.add(String(m.uid)));
+        else st.selectedUids.clear();
+        render();
+      });
+      overlay.querySelector('#pmbv-sel-clr')?.addEventListener('click', () => { st.selectedUids.clear(); st.anchorUid = null; render(); });
+      overlay.querySelector('#pmbv-del-sel')?.addEventListener('click', doBatchDeleteSelected);
       overlay.querySelector('#pmbv-prev-p')?.addEventListener('click', () => { if (st.page > 1) loadMessages(st.page - 1); });
       overlay.querySelector('#pmbv-next-p')?.addEventListener('click', () => { if (st.page < st.totalPages) loadMessages(st.page + 1); });
+
+      const applyRange = (fromIdx, toIdx, additive) => {
+        const lo = Math.max(0, Math.min(fromIdx, toIdx));
+        const hi = Math.min(st.messages.length - 1, Math.max(fromIdx, toIdx));
+        if (!additive) st.selectedUids.clear();
+        for (let i = lo; i <= hi; i++) st.selectedUids.add(String(st.messages[i].uid));
+      };
+      const syncDragVisuals = () => {
+        overlay.querySelectorAll('[data-pmbv-u]').forEach(row => {
+          const on = st.selectedUids.has(String(row.dataset.pmbvU));
+          row.classList.toggle('selected', on);
+          const cb = row.querySelector('[data-pmbv-chk]');
+          if (cb) cb.checked = on;
+        });
+        const txt = overlay.querySelector('#pmbv-sel-txt');
+        if (txt) txt.textContent = st.selectedUids.size > 0 ? `${st.selectedUids.size} selected` : 'Select page';
+      };
+      const anchorIndexFor = (fallbackIdx) => {
+        if (st.anchorUid) {
+          const a = st.messages.findIndex(m => String(m.uid) === String(st.anchorUid));
+          if (a >= 0) return a;
+        }
+        return curIdx >= 0 ? curIdx : fallbackIdx;
+      };
+      overlay.querySelectorAll('[data-pmbv-chk]').forEach(cb => {
+        cb.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const u = String(cb.dataset.pmbvChk);
+          const idx = st.messages.findIndex(m => String(m.uid) === u);
+          if (e.shiftKey && idx >= 0) {
+            applyRange(anchorIndexFor(idx), idx, true);
+          } else {
+            if (st.selectedUids.has(u)) st.selectedUids.delete(u);
+            else st.selectedUids.add(u);
+          }
+          st.anchorUid = u;
+          render();
+        });
+      });
       overlay.querySelectorAll('[data-pmbv-u]').forEach(el => {
-        el.addEventListener('click', () => openMessage(el.dataset.pmbvU));
-        el.addEventListener('mouseenter', () => {
-          const u = el.dataset.pmbvU;
+        el.addEventListener('mousedown', (e) => {
+          if (e.button !== 0 || (e.target && e.target.closest && e.target.closest('[data-pmbv-chk]'))) return;
+          if (e.ctrlKey || e.metaKey || e.shiftKey) {
+            e.preventDefault();
+            const u = String(el.dataset.pmbvU);
+            const idx = Number(el.dataset.pmbvIdx);
+            dragSel = {
+              startIdx: idx,
+              lastUid: u,
+              moved: false,
+              additive: Boolean(e.ctrlKey || e.metaKey),
+              base: new Set(st.selectedUids),
+            };
+          }
+        });
+        el.addEventListener('mouseenter', (e) => {
+          const u = String(el.dataset.pmbvU);
+          if (dragSel && (e.buttons & 1)) {
+            const idx = Number(el.dataset.pmbvIdx);
+            dragSel.moved = true;
+            dragSel.lastUid = u;
+            st.selectedUids = dragSel.additive ? new Set(dragSel.base) : new Set();
+            const lo = Math.min(dragSel.startIdx, idx);
+            const hi = Math.max(dragSel.startIdx, idx);
+            for (let i = lo; i <= hi; i++) {
+              if (st.messages[i]) st.selectedUids.add(String(st.messages[i].uid));
+            }
+            syncDragVisuals();
+            return;
+          }
           if (hoverTimer) clearTimeout(hoverTimer);
           hoverTimer = setTimeout(() => prefetchMsgBg(u), 110);
+        });
+        el.addEventListener('click', (e) => {
+          if (suppressNextClick) return;
+          if (e.target && e.target.closest && e.target.closest('[data-pmbv-chk]')) return;
+          const u = String(el.dataset.pmbvU);
+          const idx = Number(el.dataset.pmbvIdx);
+          const isCtrl = Boolean(e.ctrlKey || e.metaKey);
+          const isShift = Boolean(e.shiftKey);
+          if (isShift) {
+            e.preventDefault();
+            const aIdx = anchorIndexFor(idx);
+            applyRange(aIdx, idx, isCtrl);
+            if (!st.anchorUid && st.messages[aIdx]) st.anchorUid = String(st.messages[aIdx].uid);
+            render();
+            return;
+          }
+          if (isCtrl) {
+            e.preventDefault();
+            if (st.selectedUids.has(u)) st.selectedUids.delete(u);
+            else st.selectedUids.add(u);
+            st.anchorUid = u;
+            render();
+            return;
+          }
+          st.selectedUids.clear();
+          st.anchorUid = u;
+          openMessage(u);
         });
       });
       overlay.querySelector('#pmbv-mprev')?.addEventListener('click', () => { if (curIdx > 0) openMessage(st.messages[curIdx - 1].uid); });

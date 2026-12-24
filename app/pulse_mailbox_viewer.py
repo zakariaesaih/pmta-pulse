@@ -1421,3 +1421,179 @@ def register_pulse_mailbox_viewer_routes(api_bp) -> None:
             return jsonify({"ok": False, "error": _friendly_err(exc, mb, p_cfg)}), 502
         finally:
             _safe_logout(conn)
+
+    def _batch_move_or_delete_uids(
+        conn: imaplib.IMAP4,
+        *,
+        src_folder: str,
+        uids: list[str],
+        dest_folder: str | None = None,
+        chunk_size: int = 100,
+    ) -> tuple[int, str]:
+        ok, _ = _sel_folder(conn, src_folder, readonly=False)
+        if not ok:
+            raise FileNotFoundError(f"Could not select '{src_folder}'")
+        clean_uids: list[str] = []
+        seen_u: set[str] = set()
+        for raw in uids:
+            u = str(raw or "").strip()
+            if u and u.isdigit() and u not in seen_u:
+                seen_u.add(u)
+                clean_uids.append(u)
+        if not clean_uids:
+            return 0, "Nothing to delete"
+        copy_dest = dest_folder if (dest_folder and dest_folder.lower() != src_folder.lower()) else None
+        q_dest = _q_folder(copy_dest) if copy_dest else None
+        for i in range(0, len(clean_uids), chunk_size):
+            chunk = clean_uids[i : i + chunk_size]
+            uid_set = ",".join(chunk)
+            if q_dest:
+                st_cp, _ = conn.uid("COPY", uid_set, q_dest)
+                if st_cp != "OK":
+                    copied_any = False
+                    for one in chunk:
+                        st1, _ = conn.uid("COPY", one, q_dest)
+                        if st1 == "OK":
+                            copied_any = True
+                    if not copied_any:
+                        raise RuntimeError(f"IMAP COPY to '{copy_dest}' failed")
+            st_del, _ = conn.uid("STORE", uid_set, "+FLAGS.SILENT", r"(\Deleted)")
+            if st_del != "OK":
+                st_del, _ = conn.uid("STORE", uid_set, "+FLAGS", r"(\Deleted)")
+            if st_del != "OK":
+                for one in chunk:
+                    conn.uid("STORE", one, "+FLAGS", r"(\Deleted)")
+        conn.expunge()
+        n = len(clean_uids)
+        label = f"Moved {n} email{'s' if n != 1 else ''} to {copy_dest}" if copy_dest else f"Permanently deleted {n} email{'s' if n != 1 else ''}"
+        return n, label
+
+    @api_bp.post("/mailboxes/viewer/accounts/<int:mb_id>/messages/batch-delete")
+    @login_required
+    def api_pulse_mbv_batch_delete(mb_id: int):
+        mb = _get_pulse_mailbox(mb_id)
+        if not mb:
+            return jsonify({"ok": False, "error": "Mailbox not found"}), 404
+        d = request.get_json(silent=True) or {}
+        folder = str(d.get("folder") or mb.get("inbox_folder") or "INBOX").strip() or "INBOX"
+        raw_uids = d.get("uids") or []
+        if not isinstance(raw_uids, list) or not raw_uids:
+            return jsonify({"ok": False, "error": "Select at least one email to delete"}), 400
+        clean_uids: list[str] = []
+        seen_u: set[str] = set()
+        for u in raw_uids:
+            su = str(u or "").strip()
+            if su and su.isdigit() and su not in seen_u:
+                seen_u.add(su)
+                clean_uids.append(su)
+        if not clean_uids:
+            return jsonify({"ok": False, "error": "No valid email UIDs provided"}), 400
+        if len(clean_uids) > 5000:
+            return jsonify({"ok": False, "error": "Too many UIDs in one batch (max 5000). Use Delete All Folder instead."}), 400
+        permanent = bool(d.get("permanent"))
+        conn, p_cfg = None, None
+        try:
+            conn, p_cfg, _ = _open_mb_imap(mb, timeout=35.0)
+            trash_f = None
+            if not permanent:
+                t_obj = next((f for f in _discover_folders(conn, mb, with_counts=False) if f["role"] == "trash"), None)
+                if t_obj and t_obj["name"].lower() != folder.lower():
+                    trash_f = t_obj["name"]
+            deleted, action = _batch_move_or_delete_uids(
+                conn, src_folder=folder, uids=clean_uids, dest_folder=trash_f
+            )
+            _cache_clear_mb(mb_id)
+            return jsonify({"ok": True, "deleted": deleted, "uids": clean_uids, "folder": folder, "action": action})
+        except Exception as exc:
+            return jsonify({"ok": False, "error": _friendly_err(exc, mb, p_cfg)}), 502
+        finally:
+            _safe_logout(conn)
+
+    @api_bp.post("/mailboxes/viewer/accounts/<int:mb_id>/folders/empty")
+    @login_required
+    def api_pulse_mbv_empty_folder(mb_id: int):
+        mb = _get_pulse_mailbox(mb_id)
+        if not mb:
+            return jsonify({"ok": False, "error": "Mailbox not found"}), 404
+        d = request.get_json(silent=True) or {}
+        req_folder = str(d.get("folder") or "").strip()
+        req_role = str(d.get("role") or "").strip().lower()
+        permanent = bool(d.get("permanent", True))
+        conn, p_cfg = None, None
+        try:
+            conn, p_cfg, _ = _open_mb_imap(mb, timeout=45.0)
+            folders = _discover_folders(conn, mb, with_counts=False)
+            target_obj = None
+            if req_folder:
+                target_obj = next((f for f in folders if f["name"].lower() == req_folder.lower()), None)
+            if not target_obj and req_role:
+                target_obj = next((f for f in folders if f["role"] == req_role), None)
+
+            if target_obj:
+                target_folder = target_obj["name"]
+                target_role = target_obj["role"]
+                display_name = target_obj.get("display_name") or target_folder
+            elif req_folder:
+                target_folder = req_folder
+                target_role = req_role or ("inbox" if req_folder.upper() == "INBOX" else "other")
+                display_name = req_folder
+            elif req_role == "inbox":
+                target_folder = str(mb.get("inbox_folder") or "INBOX").strip() or "INBOX"
+                target_role = "inbox"
+                display_name = "Inbox"
+            elif req_role == "spam":
+                sf = str(mb.get("spam_folder") or "").strip()
+                if not sf:
+                    return jsonify({"ok": False, "error": "No Spam folder found on this mailbox"}), 404
+                target_folder = sf
+                target_role = "spam"
+                display_name = "Spam"
+            else:
+                return jsonify({"ok": False, "error": "Specify a folder or role (inbox/spam/trash)"}), 400
+
+            ok, _ = _sel_folder(conn, target_folder, readonly=False)
+            if not ok:
+                return jsonify({"ok": False, "error": f"Could not select '{target_folder}'"}), 404
+
+            st_s, s_data = conn.uid("SEARCH", None, "ALL")
+            uids: list[str] = []
+            if st_s == "OK" and s_data and s_data[0]:
+                raw_line = s_data[0].decode("ascii", "ignore") if isinstance(s_data[0], (bytes, bytearray)) else str(s_data[0])
+                uids = [tok for tok in raw_line.split() if tok.isdigit()]
+
+            if not uids:
+                _cache_clear_mb(mb_id)
+                return jsonify({
+                    "ok": True,
+                    "deleted": 0,
+                    "folder": target_folder,
+                    "role": target_role,
+                    "action": f"{display_name} is already empty",
+                })
+
+            is_gmail = "gmail" in str(mb.get("imap_host") or "").lower() or any("[gmail]" in f["name"].lower() for f in folders)
+            t_obj = next((f for f in folders if f["role"] == "trash"), None)
+            trash_name = t_obj["name"] if (t_obj and t_obj["name"].lower() != target_folder.lower()) else None
+
+            dest_folder = None
+            if is_gmail and target_role == "inbox" and trash_name:
+                dest_folder = trash_name
+            elif not permanent and target_role not in ("spam", "trash") and trash_name:
+                dest_folder = trash_name
+
+            deleted, _ = _batch_move_or_delete_uids(
+                conn, src_folder=target_folder, uids=uids, dest_folder=dest_folder, chunk_size=150
+            )
+            _cache_clear_mb(mb_id)
+            verb = f"Moved {deleted} email{'s' if deleted != 1 else ''} from {display_name} to {dest_folder}" if dest_folder else f"Deleted all {deleted} email{'s' if deleted != 1 else ''} from {display_name}"
+            return jsonify({
+                "ok": True,
+                "deleted": deleted,
+                "folder": target_folder,
+                "role": target_role,
+                "action": verb,
+            })
+        except Exception as exc:
+            return jsonify({"ok": False, "error": _friendly_err(exc, mb, p_cfg)}), 502
+        finally:
+            _safe_logout(conn)
