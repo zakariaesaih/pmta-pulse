@@ -33,7 +33,7 @@ from app.office_manager import (
     test_existing_office_multi_graph_users,
     test_existing_office_multi_users,
 )
-from app.security import decrypt_app_secret, encrypt_app_secret, login_required, sanitize_str
+from app.security import admin_required, decrypt_app_secret, encrypt_app_secret, login_required, sanitize_str
 from app.discovery import list_servers
 
 log = logging.getLogger(__name__)
@@ -1150,17 +1150,50 @@ def ai_status():
     return jsonify(status)
 
 
+def _validate_pulse_ai_url(raw_url: str) -> tuple[bool, str]:
+    import ipaddress as _ipa
+    import socket as _sock
+    from urllib.parse import urlparse as _up
+    u = str(raw_url or "").strip().rstrip("/")
+    if not u or u == DEFAULT_AI_BASE_URL or u.startswith("http://omniroute:20128"):
+        return True, ""
+    p = _up(u)
+    if p.scheme.lower() != "https":
+        return False, "External AI Base URL must use https:// (or default internal omniroute)."
+    h = (p.hostname or "").strip().lower()
+    if not h or h in ("localhost", "localhost.localdomain", "169.254.169.254"):
+        return False, "Blocked internal AI Base URL."
+    try:
+        infos = _sock.getaddrinfo(h, p.port or 443, proto=_sock.IPPROTO_TCP)
+        if not infos:
+            return False, "AI Base URL host did not resolve."
+        for info in infos:
+            if not _ipa.ip_address(info[4][0].split("%")[0]).is_global:
+                return False, "Blocked non-public AI Base URL address."
+    except OSError as exc:
+        return False, f"Cannot resolve AI Base URL: {exc}"
+    return True, ""
+
+
 @ai_bp.post("/settings")
-@login_required
+@admin_required
 def ai_save_settings():
     ensure_ai_tables()
+    prev_cfg = _get_ai_cfg()
     data = request.get_json(silent=True) or {}
     updates: dict[str, Any] = {}
+    base_changed = False
+    key_replaced = False
     if "base_url" in data:
         b = sanitize_str(data.get("base_url"), 300).rstrip("/")
         if b and not (b.startswith("http://") or b.startswith("https://")):
             return jsonify({"ok": False, "error": "Base URL must start with http:// or https://"}), 400
-        updates["ai_base_url"] = b or DEFAULT_AI_BASE_URL
+        ok_u, err_u = _validate_pulse_ai_url(b)
+        if not ok_u:
+            return jsonify({"ok": False, "error": err_u}), 400
+        new_base = b or DEFAULT_AI_BASE_URL
+        base_changed = new_base != prev_cfg.get("base_url")
+        updates["ai_base_url"] = new_base
     if "default_model" in data:
         m = sanitize_str(data.get("default_model"), 160)
         if m:
@@ -1171,8 +1204,12 @@ def ai_save_settings():
         raw_k = str(data.get("api_key") or "").strip()
         if raw_k and raw_k != "__KEEP__":
             updates["ai_api_key_enc"] = encrypt_app_secret(raw_k)
+            key_replaced = True
         elif raw_k == "":
             updates["ai_api_key_enc"] = ""
+            key_replaced = True
+    if base_changed and not key_replaced:
+        updates["ai_api_key_enc"] = ""
 
     if updates:
         _save_ai_settings(updates)

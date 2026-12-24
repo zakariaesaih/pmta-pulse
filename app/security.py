@@ -183,10 +183,23 @@ def login_required(fn):
         if not email:
             session.clear()
             return jsonify({"ok": False, "error": "Authentication required"}), 401
-        valid, _u = is_main_session_valid(email, epoch)
+        valid, fresh_u = is_main_session_valid(email, epoch)
         if not valid:
             session.clear()
             return jsonify({"ok": False, "error": "Session expired or account disabled. Please sign in again."}), 401
+        if isinstance(fresh_u, dict) and fresh_u.get("role"):
+            session["user_role"] = str(fresh_u["role"])
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def admin_required(fn):
+    @login_required
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        role = str(session.get("user_role") or "").strip().lower()
+        if role != "admin":
+            return jsonify({"ok": False, "error": "Administrator permissions required"}), 403
         return fn(*args, **kwargs)
     return wrapper
 
@@ -215,10 +228,38 @@ def ensure_csrf_token(force_new: bool = False) -> str:
     return tok
 
 
+def _is_same_origin_browser_req() -> bool:
+    from urllib.parse import urlparse as _up
+    host = (request.host or "").strip().lower()
+    if not host:
+        return False
+    sfs = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if sfs and sfs not in ("same-origin", "none"):
+        return False
+    origin = (request.headers.get("Origin") or "").strip()
+    if origin:
+        return (_up(origin).netloc or "").strip().lower() == host
+    ref = (request.headers.get("Referer") or "").strip()
+    if ref:
+        return (_up(ref).netloc or "").strip().lower() == host
+    return False
+
+
 def verify_csrf_before_request():
+    path = request.path or ""
+    if path.startswith("/pmta/monitor/"):
+        if not session.get("user_id"):
+            return None
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            if not _is_same_origin_browser_req():
+                return jsonify({"ok": False, "error": "Cross-site request blocked on PMTA monitor"}), 403
+        elif request.method == "GET" and request.query_string:
+            sfs = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if sfs and sfs not in ("same-origin", "none"):
+                return jsonify({"ok": False, "error": "Cross-site command blocked on PMTA monitor"}), 403
+        return None
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
         return None
-    path = request.path or ""
     if not path.startswith("/api/"):
         return None
     if path in _CSRF_EXEMPT_PATHS or path.startswith("/api/internal/"):

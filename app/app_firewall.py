@@ -144,16 +144,36 @@ def _ip_allowed(ip_s: str) -> bool:
     return False
 
 
+_TRUSTED_PROXY_HOST = (os.environ.get("TRUSTED_PROXY_HOST") or "aura-https-proxy").strip()
+_proxy_ip_ts = 0.0
+_proxy_ip_set: frozenset[str] = frozenset()
+
+
+def _trusted_proxy_ips() -> frozenset[str]:
+    global _proxy_ip_ts, _proxy_ip_set
+    now = time.monotonic()
+    if now - _proxy_ip_ts < 30.0 and _proxy_ip_set:
+        return _proxy_ip_set
+    ips: set[str] = set()
+    if _TRUSTED_PROXY_HOST:
+        try:
+            for info in socket.getaddrinfo(_TRUSTED_PROXY_HOST, None):
+                if info[4][0]:
+                    ips.add(str(info[4][0]).split("%")[0])
+        except OSError:
+            pass
+    _proxy_ip_set = frozenset(ips)
+    _proxy_ip_ts = now
+    return _proxy_ip_set
+
+
 def firewall_before_request():
-    peer_ip = (request.remote_addr or "").strip()
-    try:
-        _pip = ipaddress.ip_address(peer_ip.split("%")[0].strip("[]"))
-        if _pip.is_private or _pip.is_loopback:
-            _xff = (request.headers.get("X-Forwarded-For") or "").strip()
-            if _xff:
-                peer_ip = _xff.split(",")[-1].strip()
-    except ValueError:
-        pass
+    raw_peer = (request.remote_addr or "").strip().replace("::ffff:", "").split("%")[0].strip("[]")
+    peer_ip = raw_peer
+    if raw_peer in _trusted_proxy_ips():
+        _xff = (request.headers.get("X-Forwarded-For") or "").strip()
+        if _xff:
+            peer_ip = _xff.split(",")[-1].strip()
     path = request.path or "/"
     # Allow internal container-to-container bridge calls to /api/internal/*
     # (those endpoints still strictly validate the shared HMAC X-Internal-Key).

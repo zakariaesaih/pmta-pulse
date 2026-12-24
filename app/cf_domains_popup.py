@@ -9,7 +9,7 @@ import requests
 from flask import jsonify, request
 
 from app.db import get_source_conn
-from app.security import decrypt_source_secret, login_required
+from app.security import admin_required, decrypt_source_secret, login_required
 
 _CF_BASE = "https://api.cloudflare.com/client/v4"
 
@@ -647,7 +647,7 @@ def register_cf_popup_routes(bp) -> None:
             return jsonify({"ok": False, "error": str(exc)[:280]}), 400
 
     @bp.delete("/cf-popup/dns")
-    @login_required
+    @admin_required
     def api_pulse_cf_popup_dns_del():
         data = request.get_json(silent=True) or {}
         domain = str(data.get("domain") or request.args.get("domain") or "").strip().lower()
@@ -658,6 +658,8 @@ def register_cf_popup_routes(bp) -> None:
             aid = 0
         if not domain or not record_id:
             return jsonify({"ok": False, "error": "domain and record_id are required"}), 400
+        if not re.match(r"^[A-Za-z0-9_-]{8,64}$", record_id):
+            return jsonify({"ok": False, "error": "Invalid record_id format"}), 400
         try:
             _aid, _aname, token = _cf_token(aid)
             zid = _find_zone_id(domain, token)

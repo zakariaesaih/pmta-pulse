@@ -85,6 +85,7 @@ from app.office_manager import (
 )
 from app.pmta_client import check_pmta_health
 from app.security import (
+    admin_required,
     check_rate_limit,
     clear_login_attempts,
     encrypt_app_secret,
@@ -1731,7 +1732,7 @@ def delete_mailbox(mb_id: int):
 
 
 @api_bp.post("/mailboxes/<int:mb_id>/test")
-@login_required
+@admin_required
 def test_mailbox(mb_id: int):
     with get_app_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -3489,15 +3490,19 @@ def api_creative_convert():
 
 
 @api_bp.post("/office/push-to-main-app")
-@login_required
+@admin_required
 def api_office_push_to_main_app():
     import requests
 
     data = request.get_json(silent=True) or {}
     raw_aid = data.get("account_id")
-    if str(raw_aid or "").isdigit():
+    if raw_aid is not None and str(raw_aid).strip() != "":
         try:
-            assert_office_account_warmed_up(int(raw_aid), "push domains and create users in Main App")
+            aid_int = int(str(raw_aid).strip())
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid account_id"}), 400
+        try:
+            assert_office_account_warmed_up(aid_int, "push domains and create users in Main App")
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
     try:
@@ -3526,7 +3531,7 @@ def api_office_push_to_main_app_status(job_id: str):
     import requests
 
     jid = sanitize_str(job_id, 64)
-    if not jid:
+    if not jid or not re.match(r"^[A-Za-z0-9_-]{4,64}$", jid):
         return jsonify({"ok": False, "error": "Invalid job_id"}), 400
     try:
         base, headers = _main_app_bridge_cfg()
@@ -4255,6 +4260,7 @@ def api_send_config_to_main_app():
 
 
 @api_bp.get("/office-outbound-radar")
+@login_required
 def api_office_outbound_radar():
     from app.discovery import get_office_outbound_radar
     items = get_office_outbound_radar()
@@ -4562,7 +4568,7 @@ def api_pmta_monitor_queue_errors(server_id: int):
 
 
 @api_bp.post("/pmta/monitor/<int:server_id>/queue-action")
-@login_required
+@admin_required
 def api_pmta_monitor_queue_action(server_id: int):
     from app.pmta_monitor_proxy import run_queue_action
     data = request.get_json(silent=True) or {}
@@ -4576,7 +4582,7 @@ def api_pmta_monitor_queue_action(server_id: int):
 
 
 @api_bp.post("/pmta/actions")
-@login_required
+@admin_required
 def api_pmta_execute_actions():
     """Execute PowerMTA commands (Clean/Resume/Pause/Schedule/Restart/Stop/Reload/Reset) via Main App internal bridge."""
     data = request.get_json(silent=True) or {}

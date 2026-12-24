@@ -19,7 +19,7 @@ from app.config import (
 from app.app_firewall import firewall_before_request
 from app.db import init_db
 from app.routes_api import api_bp
-from app.security import apply_security_headers, is_https_request, verify_csrf_before_request
+from app.security import apply_security_headers, is_https_request, login_required, verify_csrf_before_request
 
 logging.basicConfig(
     level=logging.INFO,
@@ -129,10 +129,9 @@ def create_app() -> Flask:
 
     @app.route("/pmta/monitor/<int:server_id>/", methods=["GET", "POST"])
     @app.route("/pmta/monitor/<int:server_id>/<path:subpath>", methods=["GET", "POST"])
+    @login_required
     def pmta_monitor_proxy_route(server_id: int, subpath: str = ""):
-        from flask import Response, session as _sess
-        if not _sess.get("user_id"):
-            return jsonify({"ok": False, "error": "Authentication required"}), 401
+        from flask import Response
         from app.pmta_monitor_proxy import fetch_monitor
         try:
             payload = request.get_data(cache=False, as_text=False) if request.method == "POST" else None

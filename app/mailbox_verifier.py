@@ -371,12 +371,29 @@ def _parse_spam_signals(msg: email.message.Message) -> dict[str, Any]:
     }
 
 
+def _assert_public_mail_host(host: str, port: int) -> None:
+    import ipaddress as _ipa
+    import socket as _sock
+    h = str(host or "").strip().lower()
+    if not h or h in ("localhost", "localhost.localdomain", "169.254.169.254"):
+        raise ValueError("Blocked internal/loopback mail host")
+    infos = _sock.getaddrinfo(h, int(port), proto=_sock.IPPROTO_TCP)
+    if not infos:
+        raise ValueError("Mail host resolved to no addresses")
+    for info in infos:
+        ip_obj = _ipa.ip_address(info[4][0].split("%")[0])
+        if not ip_obj.is_global:
+            raise ValueError(f"Blocked non-public mail host address ({ip_obj})")
+
+
 def _open_imap(mailbox: dict[str, Any], timeout: int = 15) -> imaplib.IMAP4:
     from app.imap_proxy import open_imap_with_optional_proxy
     from app.pulse_raw_inspect import _resolve_mailbox_and_proxy
 
     host = str(mailbox.get("imap_host") or "").strip()
     port = int(mailbox.get("imap_port") or 993)
+    if host:
+        _assert_public_mail_host(host, port)
     use_ssl = bool(mailbox.get("imap_ssl", True))
     username = str(mailbox.get("imap_username") or mailbox.get("email") or "").strip()
     password = decrypt_app_secret(mailbox.get("imap_password_enc") or "")
@@ -417,6 +434,7 @@ def _open_pop3(mailbox: dict[str, Any], timeout: int = 15) -> poplib.POP3:
     if not username or not password:
         raise ValueError("POP3 username or password is not configured")
 
+    _assert_public_mail_host(host, port)
     if use_ssl:
         try:
             ctx = ssl.create_default_context()
