@@ -6431,8 +6431,18 @@ const PagesCore = {
           rawDoms = dRes.domains || [];
           rawUsrs = uRes.users || [];
         }
+        const _seenCreateDom = new Set();
         modalCreateDomains = rawDoms
-          .filter((d) => warmedSet.has(Number(d.account_id)) && !String(d.domain || "").endsWith(".onmicrosoft.com"))
+          .filter((d) => {
+            const aid = Number(d.account_id);
+            const dm = String(d.domain || "").trim().toLowerCase();
+            if (!warmedSet.has(aid) || !dm || dm.endsWith(".onmicrosoft.com")) return false;
+            const dk = domKey(aid, dm);
+            if (_seenCreateDom.has(dk)) return false;
+            _seenCreateDom.add(dk);
+            return true;
+          })
+          .map((d) => ({ ...d, domain: String(d.domain || "").trim().toLowerCase() }))
           .sort((a, b) => {
             const oa = officeAccountMap.get(Number(a.account_id))?._order ?? 999;
             const ob = officeAccountMap.get(Number(b.account_id))?._order ?? 999;
@@ -6631,11 +6641,18 @@ const PagesCore = {
           const failedAccts = perAcct.filter((a) => !a.ok);
           const failedSrvs = (res.deploy_results || []).filter((d) => !d.ok);
           const okSrvs = (res.deploy_results || []).filter((d) => d.ok);
+          const allCreateErrs = perAcct.flatMap((a) =>
+            (a.creation_errors || []).map((ce) => ({
+              account_name: a.account_name || `#${a.account_id}`,
+              domain: ce.domain || ce.user_principal_name || "unknown",
+              error: ce.error || "Create failed",
+            }))
+          );
           const srvNames = serverIds.map((sid) => {
             const s = servers.find((x) => Number(x.id) === Number(sid));
             return s ? s.name : `#${sid}`;
           });
-          const hasWarn = failedAccts.length > 0 || failedSrvs.length > 0;
+          const hasWarn = failedAccts.length > 0 || failedSrvs.length > 0 || allCreateErrs.length > 0;
           if (hasWarn) {
             toast(`Created ${res.users_created || 0} user(s) across ${perAcct.length} account(s) with warnings.`, "err");
           } else {
@@ -6666,7 +6683,7 @@ const PagesCore = {
                 <b>${esc(a.account_name)}</b>
               </span>
               ${a.ok
-                ? `<span class="badge badge-green">${Number(a.users_created || 0)} user(s) · ${a.domains_targeted} domain(s)</span>`
+                ? `<span class="badge ${(a.creation_errors || []).length ? "badge-amber" : "badge-green"}">${Number(a.users_created || 0)} user(s) · ${a.domains_targeted} domain(s)${(a.creation_errors || []).length ? ` · ${a.creation_errors.length} failed` : ""}</span>`
                 : `<span class="badge badge-red">${esc(a.error || "Failed")}</span>`}
             </div>
           `).join("");
@@ -6685,6 +6702,7 @@ const PagesCore = {
                 <div><b>Transport:</b> ${esc(modalTransportLabel)} VMTAs</div>
                 <div><b>Target Server(s):</b> ${esc(okNames || "—")}</div>
                 <div style="margin-top:6px;">${acctBreakdownHtml}</div>
+                ${allCreateErrs.length ? `<div style="margin-top:8px;color:var(--danger);font-size:12px;max-height:110px;overflow:auto;"><b>Missed Domains (${allCreateErrs.length}):</b> ${esc(allCreateErrs.slice(0, 12).map((e) => `${e.domain} (${e.account_name}): ${String(e.error).slice(0, 110)}`).join(" · "))}${allCreateErrs.length > 12 ? ` · +${allCreateErrs.length - 12} more` : ""}</div>` : ""}
                 ${failedSrvs.length ? `<div style="margin-top:8px;color:var(--danger);font-size:12px;"><b>Deploy Errors:</b> ${esc(failedSrvs.map((f) => `${f.account_name || ""} ${f.server_name}: ${f.message}`).join(" · "))}</div>` : ""}
               </div>
               <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">

@@ -704,6 +704,31 @@ def assert_office_account_not_paused(account_id: int, action: str = "perform thi
         )
 
 
+def _dedup_office_domain_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deduplicate mixed-case duplicate office_domains rows by (account_id, lower(domain))."""
+    by_key: dict[tuple[int, str], dict[str, Any]] = {}
+    order: list[tuple[int, str]] = []
+    for r in rows or []:
+        dom_raw = str(r.get("domain") or "").strip()
+        if not dom_raw:
+            continue
+        dom_low = dom_raw.lower()
+        key = (int(r.get("account_id") or 0), dom_low)
+        row_norm = dict(r)
+        row_norm["domain"] = dom_low
+        if key not in by_key:
+            by_key[key] = row_norm
+            order.append(key)
+        else:
+            prev = by_key[key]
+            # Prefer verified, default, or newer row
+            prev_score = (1 if prev.get("is_verified") else 0, 1 if prev.get("is_default") else 0, int(prev.get("id") or 0))
+            cur_score = (1 if row_norm.get("is_verified") else 0, 1 if row_norm.get("is_default") else 0, int(row_norm.get("id") or 0))
+            if cur_score > prev_score:
+                by_key[key] = row_norm
+    return [by_key[k] for k in order]
+
+
 def list_office_domains(account_id: int, verified_only: bool = False) -> list[dict[str, Any]]:
     extra = "AND is_verified = TRUE" if verified_only else ""
     with get_source_conn() as conn:
@@ -714,11 +739,11 @@ def list_office_domains(account_id: int, verified_only: bool = False) -> list[di
                        last_error, verified_at, created_at
                 FROM office_domains
                 WHERE account_id = %s {extra}
-                ORDER BY is_default DESC, domain ASC
+                ORDER BY is_default DESC, LOWER(domain) ASC, id DESC
                 """,
                 (int(account_id),),
             )
-            return rows_to_list(cur.fetchall())
+            return _dedup_office_domain_rows(rows_to_list(cur.fetchall()))
 
 
 def list_all_office_domains(
@@ -760,11 +785,11 @@ def list_all_office_domains(
                 FROM office_domains d
                 JOIN office_accounts a ON a.id = d.account_id
                 {clause}
-                ORDER BY d.account_id ASC, d.is_default DESC, d.domain ASC
+                ORDER BY d.account_id ASC, d.is_default DESC, LOWER(d.domain) ASC, d.id DESC
                 """,
                 params,
             )
-            rows = rows_to_list(cur.fetchall())
+            rows = _dedup_office_domain_rows(rows_to_list(cur.fetchall()))
     _disc_cache_set(cache_key, rows, 20.0)
     return rows
 

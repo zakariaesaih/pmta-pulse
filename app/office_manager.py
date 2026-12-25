@@ -214,7 +214,7 @@ def _graph_req(
         headers["Content-Type"] = "application/json"
 
     last_err: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             resp = _GRAPH_SESSION.request(
                 method,
@@ -223,9 +223,9 @@ def _graph_req(
                 json=payload if payload is not None else None,
                 timeout=timeout,
             )
-            if resp.status_code in (429, 503, 504) and attempt < 2:
-                retry_after = float(resp.headers.get("Retry-After") or (1.5 * (attempt + 1)))
-                time.sleep(min(max(retry_after, 0.5), 6.0))
+            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 4:
+                retry_after = float(resp.headers.get("Retry-After") or (2.0 * (attempt + 1)))
+                time.sleep(min(max(retry_after, 1.0), 25.0))
                 continue
             if resp.status_code >= 400:
                 raw = resp.text or ""
@@ -241,11 +241,124 @@ def _graph_req(
             raise
         except Exception as exc:
             last_err = exc
-            if attempt < 2:
-                time.sleep(0.8 * (attempt + 1))
+            if attempt < 4:
+                time.sleep(1.0 * (attempt + 1))
                 continue
             raise GraphError(f"Graph error: {str(exc)[:240]}") from exc
     raise GraphError(f"Graph error: {last_err}")
+
+
+def _is_upn_collision_error(err_text: str) -> bool:
+    low = str(err_text or "").lower()
+    return (
+        "already exists" in low
+        or "objectconflict" in low
+        or ("userprincipalname" in low and ("duplicate" in low or "conflict" in low or "unique" in low))
+        or ("mailnickname" in low and ("duplicate" in low or "already" in low))
+        or ("proxyaddresses" in low and "already" in low)
+    )
+
+
+def _create_graph_user_with_retry(
+    token: str,
+    spec: dict[str, Any],
+    *,
+    chosen_sku: str = "",
+    chosen_sku_name: str = "",
+    include_name_parts: bool = True,
+    max_attempts: int = 8,
+) -> dict[str, Any]:
+    """Create one Entra ID user with automatic UPN-collision regeneration & 429 retry."""
+    dom = str(spec.get("domain") or "").strip().lower()
+    fn_cur = str(spec.get("first_name") or "").strip()
+    ln_cur = str(spec.get("last_name") or "").strip()
+    custom_disp = str(spec.get("display_name") or "").strip()
+    keep_custom_disp = bool(custom_disp and custom_disp.lower() != f"{fn_cur} {ln_cur}".strip().lower())
+    local_cur = str(spec.get("local") or "").strip().lower()
+    upn_cur = str(spec.get("upn") or f"{local_cur}@{dom}").strip().lower()
+    pwd = str(spec.get("password") or _generate_strong_password(14))
+
+    last_err = ""
+    for attempt in range(max_attempts):
+        if attempt > 0:
+            rfn = random.choice(_FIRST_NAMES)
+            rln = random.choice(_LAST_NAMES)
+            digits = 2 if attempt <= 2 else (3 if attempt <= 4 else 5)
+            sfx = "".join(random.choices(string.digits, k=digits))
+            fn_cur = rfn.title()
+            ln_cur = rln.title()
+            local_cur = f"{rfn}.{rln}{sfx}".lower()
+            upn_cur = f"{local_cur}@{dom}".lower()
+            if not keep_custom_disp:
+                custom_disp = f"{fn_cur} {ln_cur}"
+
+        mail_nick = re.sub(r"[^a-z0-9._-]", "", local_cur)[:60] or f"user{random.randint(1000,9999)}"
+        payload: dict[str, Any] = {
+            "accountEnabled": True,
+            "displayName": custom_disp or f"{fn_cur} {ln_cur}".strip() or mail_nick,
+            "mailNickname": mail_nick,
+            "userPrincipalName": upn_cur,
+            "usageLocation": "US",
+            "passwordProfile": {
+                "forceChangePasswordNextSignIn": False,
+                "password": pwd,
+            },
+        }
+        if include_name_parts:
+            payload["givenName"] = fn_cur or "Alex"
+            payload["surname"] = ln_cur or "Morgan"
+
+        try:
+            uobj = _graph_req(token, "/users", method="POST", payload=payload)
+            gid = str(uobj.get("id") or "")
+            lic_err = ""
+            if chosen_sku and gid:
+                for l_try in range(3):
+                    try:
+                        _graph_req(
+                            token,
+                            f"/users/{urllib.parse.quote(gid)}/assignLicense",
+                            method="POST",
+                            payload={"addLicenses": [{"skuId": chosen_sku, "disabledPlans": []}], "removeLicenses": []},
+                        )
+                        lic_err = ""
+                        break
+                    except GraphError as lexc:
+                        lic_err = str(lexc)
+                        if l_try < 2 and any(k in lic_err.lower() for k in ("429", "503", "504", "not found", "does not exist")):
+                            time.sleep(1.5 * (l_try + 1))
+                            continue
+                        break
+            return {
+                "ok": bool(gid),
+                "graph_user_id": gid,
+                "user_principal_name": upn_cur,
+                "display_name": payload["displayName"],
+                "domain": dom,
+                "password": pwd,
+                "sku_id": chosen_sku,
+                "sku_name": chosen_sku_name,
+                "license_error": lic_err,
+            }
+        except GraphError as exc:
+            last_err = str(exc)
+            if _is_upn_collision_error(last_err) and attempt < max_attempts - 1:
+                continue
+            if any(k in last_err.lower() for k in ("429", "500", "502", "503", "504", "timeout")) and attempt < max_attempts - 1:
+                time.sleep(min(2.0 * (attempt + 1), 15.0))
+                continue
+            return {
+                "ok": False,
+                "user_principal_name": upn_cur,
+                "domain": dom,
+                "error": last_err,
+            }
+    return {
+        "ok": False,
+        "user_principal_name": upn_cur,
+        "domain": dom,
+        "error": last_err or "Failed to create unique UPN after retries",
+    }
 
 
 def _graph_all(token: str, path: str, max_pages: int = 10) -> list[dict[str, Any]]:
@@ -520,14 +633,14 @@ def provision_and_test_office_account(
 
     # Resolve target verified domains
     db_domains = list_office_domains(account_id, verified_only=True)
-    avail_domains = [str(d["domain"]).strip().lower() for d in db_domains if d.get("domain")]
+    avail_domains = list(dict.fromkeys(str(d["domain"]).strip().lower() for d in db_domains if d.get("domain")))
     if not include_onmicrosoft:
         custom_only = [d for d in avail_domains if not d.endswith(".onmicrosoft.com")]
         avail_domains = custom_only or avail_domains
 
     if domains:
         wanted = {str(d).strip().lower() for d in domains if str(d).strip()}
-        target_domains = [d for d in avail_domains if d in wanted] or sorted(wanted)
+        target_domains = list(dict.fromkeys(d for d in avail_domains if d in wanted)) or sorted(wanted)
     else:
         target_domains = avail_domains
 
@@ -552,53 +665,15 @@ def provision_and_test_office_account(
     creation_errors: list[dict[str, Any]] = []
 
     def _create_user(spec: dict[str, Any]) -> dict[str, Any]:
-        payload = {
-            "accountEnabled": True,
-            "displayName": spec["display_name"],
-            "givenName": spec["first_name"],
-            "surname": spec["last_name"],
-            "mailNickname": spec["local"][:64],
-            "userPrincipalName": spec["upn"],
-            "usageLocation": "US",
-            "passwordProfile": {
-                "forceChangePasswordNextSignIn": False,
-                "password": spec["password"],
-            },
-        }
-        try:
-            uobj = _graph_req(token, "/users", method="POST", payload=payload)
-            gid = str(uobj.get("id") or "")
-            lic_err = ""
-            if chosen_sku and gid:
-                try:
-                    _graph_req(
-                        token,
-                        f"/users/{urllib.parse.quote(gid)}/assignLicense",
-                        method="POST",
-                        payload={"addLicenses": [{"skuId": chosen_sku, "disabledPlans": []}], "removeLicenses": []},
-                    )
-                except GraphError as lexc:
-                    lic_err = str(lexc)
-            return {
-                "ok": bool(gid),
-                "graph_user_id": gid,
-                "user_principal_name": spec["upn"],
-                "display_name": spec["display_name"],
-                "domain": spec["domain"],
-                "password": spec["password"],
-                "sku_id": chosen_sku,
-                "sku_name": chosen_sku_name,
-                "license_error": lic_err,
-            }
-        except GraphError as exc:
-            return {
-                "ok": False,
-                "user_principal_name": spec["upn"],
-                "domain": spec["domain"],
-                "error": str(exc),
-            }
+        return _create_graph_user_with_retry(
+            token,
+            spec,
+            chosen_sku=chosen_sku,
+            chosen_sku_name=chosen_sku_name,
+            include_name_parts=True,
+        )
 
-    with ThreadPoolExecutor(max_workers=min(16, max(1, len(planned)))) as pool:
+    with ThreadPoolExecutor(max_workers=min(10, max(1, len(planned)))) as pool:
         futs = [pool.submit(_create_user, p) for p in planned]
         for fut in as_completed(futs):
             res = fut.result()
@@ -766,14 +841,14 @@ def create_office_test_users_only(
             raise ValueError("No valid PowerMTA servers selected")
 
     db_domains = list_office_domains(account_id, verified_only=True)
-    avail_domains = [str(d["domain"]).strip().lower() for d in db_domains if d.get("domain")]
+    avail_domains = list(dict.fromkeys(str(d["domain"]).strip().lower() for d in db_domains if d.get("domain")))
     if not include_onmicrosoft:
         custom_only = [d for d in avail_domains if not d.endswith(".onmicrosoft.com")]
         avail_domains = custom_only or avail_domains
 
     if domains:
         wanted = {str(d).strip().lower() for d in domains if str(d).strip()}
-        target_domains = [d for d in avail_domains if d in wanted] or sorted(wanted)
+        target_domains = list(dict.fromkeys(d for d in avail_domains if d in wanted)) or sorted(wanted)
     else:
         target_domains = avail_domains
 
@@ -796,48 +871,15 @@ def create_office_test_users_only(
     creation_errors: list[dict[str, Any]] = []
 
     def _create_user(spec: dict[str, Any]) -> dict[str, Any]:
-        payload = {
-            "accountEnabled": True,
-            "displayName": spec["display_name"],
-            "givenName": spec["first_name"],
-            "surname": spec["last_name"],
-            "mailNickname": spec["local"][:64],
-            "userPrincipalName": spec["upn"],
-            "usageLocation": "US",
-            "passwordProfile": {
-                "forceChangePasswordNextSignIn": False,
-                "password": spec["password"],
-            },
-        }
-        try:
-            uobj = _graph_req(token, "/users", method="POST", payload=payload)
-            gid = str(uobj.get("id") or "")
-            lic_err = ""
-            if chosen_sku and gid:
-                try:
-                    _graph_req(
-                        token,
-                        f"/users/{urllib.parse.quote(gid)}/assignLicense",
-                        method="POST",
-                        payload={"addLicenses": [{"skuId": chosen_sku, "disabledPlans": []}], "removeLicenses": []},
-                    )
-                except GraphError as lexc:
-                    lic_err = str(lexc)
-            return {
-                "ok": bool(gid),
-                "graph_user_id": gid,
-                "user_principal_name": spec["upn"],
-                "display_name": spec["display_name"],
-                "domain": spec["domain"],
-                "password": spec["password"],
-                "sku_id": chosen_sku,
-                "sku_name": chosen_sku_name,
-                "license_error": lic_err,
-            }
-        except GraphError as exc:
-            return {"ok": False, "user_principal_name": spec["upn"], "domain": spec["domain"], "error": str(exc)}
+        return _create_graph_user_with_retry(
+            token,
+            spec,
+            chosen_sku=chosen_sku,
+            chosen_sku_name=chosen_sku_name,
+            include_name_parts=True,
+        )
 
-    with ThreadPoolExecutor(max_workers=min(16, max(1, len(planned)))) as pool:
+    with ThreadPoolExecutor(max_workers=min(10, max(1, len(planned)))) as pool:
         for fut in as_completed([pool.submit(_create_user, p) for p in planned]):
             res = fut.result()
             if res.get("ok"):
@@ -2994,39 +3036,13 @@ def provision_warmup_smtp_users(bookmark_id: int) -> dict[str, Any]:
     errors: list[str] = []
 
     def _mk(spec: dict[str, Any]) -> dict[str, Any]:
-        payload = {
-            "accountEnabled": True,
-            "displayName": spec["display_name"],
-            "mailNickname": spec["local"].replace(".", "")[:60],
-            "userPrincipalName": spec["upn"],
-            "usageLocation": "US",
-            "passwordProfile": {"forceChangePasswordNextSignIn": False, "password": spec["password"]},
-        }
-        try:
-            uobj = _graph_req(token, "/users", method="POST", payload=payload)
-            gid = str(uobj.get("id") or "")
-            if chosen_sku and gid:
-                try:
-                    _graph_req(
-                        token,
-                        f"/users/{urllib.parse.quote(gid)}/assignLicense",
-                        method="POST",
-                        payload={"addLicenses": [{"skuId": chosen_sku, "disabledPlans": []}], "removeLicenses": []},
-                    )
-                except GraphError:
-                    pass
-            return {
-                "ok": bool(gid),
-                "graph_user_id": gid,
-                "user_principal_name": spec["upn"],
-                "display_name": spec["display_name"],
-                "domain": spec["domain"],
-                "password": spec["password"],
-                "sku_id": chosen_sku,
-                "sku_name": chosen_sku_name,
-            }
-        except GraphError as exc:
-            return {"ok": False, "error": str(exc)}
+        return _create_graph_user_with_retry(
+            token,
+            spec,
+            chosen_sku=chosen_sku,
+            chosen_sku_name=chosen_sku_name,
+            include_name_parts=False,
+        )
 
     with ThreadPoolExecutor(max_workers=min(8, len(planned))) as pool:
         for fut in as_completed([pool.submit(_mk, p) for p in planned]):
