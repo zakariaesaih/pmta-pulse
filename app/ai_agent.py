@@ -1599,6 +1599,70 @@ def ai_rephrase_creative():
     return jsonify(res), code
 
 
+@ai_bp.post("/studio-chat")
+def ai_studio_chat():
+    """Conversational multi-turn AI Creative Studio (Body, Subject, FromName) via OmniRoute."""
+    if not session.get("user_id"):
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    cfg = _get_ai_cfg()
+    if not cfg.get("api_key"):
+        return jsonify({"ok": False, "error": "OmniRoute API key is not configured yet in PMTA Pulse AI settings."}), 400
+    from app.ai_rephrase_engine import run_ai_studio_chat
+
+    res, code = run_ai_studio_chat(cfg, request.get_json(silent=True) or {})
+    return jsonify(res), code
+
+
+@ai_bp.get("/prompts")
+def ai_list_saved_prompts():
+    if not session.get("user_id"):
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    from app.ai_rephrase_engine import list_saved_prompts
+
+    tgt = str(request.args.get("target") or "").strip().lower()
+    return jsonify({"ok": True, "prompts": list_saved_prompts(tgt)})
+
+
+@ai_bp.post("/prompts")
+def ai_create_saved_prompt():
+    if not session.get("user_id"):
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    from app.ai_rephrase_engine import create_saved_prompt
+
+    res, code = create_saved_prompt(request.get_json(silent=True) or {}, created_by=str(session.get("username") or session.get("user_id") or ""))
+    return jsonify(res), code
+
+
+@ai_bp.put("/prompts/<int:prompt_id>")
+def ai_update_saved_prompt(prompt_id: int):
+    if not session.get("user_id"):
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    from app.ai_rephrase_engine import update_saved_prompt
+
+    res, code = update_saved_prompt(prompt_id, request.get_json(silent=True) or {})
+    return jsonify(res), code
+
+
+@ai_bp.post("/prompts/<int:prompt_id>/use")
+def ai_use_saved_prompt(prompt_id: int):
+    if not session.get("user_id"):
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    from app.ai_rephrase_engine import bump_saved_prompt_use
+
+    res, code = bump_saved_prompt_use(prompt_id)
+    return jsonify(res), code
+
+
+@ai_bp.delete("/prompts/<int:prompt_id>")
+def ai_delete_saved_prompt(prompt_id: int):
+    if not session.get("user_id"):
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    from app.ai_rephrase_engine import delete_saved_prompt
+
+    res, code = delete_saved_prompt(prompt_id)
+    return jsonify(res), code
+
+
 @ai_bp.post("/body/image-to-html")
 def ai_body_image_to_html():
     """Convert an uploaded/pasted/URL image into clean email HTML text using AI Vision."""

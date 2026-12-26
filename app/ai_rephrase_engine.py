@@ -347,11 +347,9 @@ def run_ai_rephrase(cfg: dict[str, Any], data: dict[str, Any]) -> tuple[dict[str
         "Preserve any [bracket_tags] like [url], [unsub], [n_8], [date], [first_name] 100% verbatim."
     )
 
+    model_tier = str(data.get("model_tier") or "smart").strip().lower()
     req_model = str(data.get("model") or cfg.get("model") or cfg.get("default_model") or "auto/best-chat").strip()[:160]
-    if req_model in ("auto/best-chat", "auto/default", ""):
-        candidate_models = ["ds/deepseek-chat", "ds/deepseek-flash", req_model]
-    else:
-        candidate_models = [req_model, "ds/deepseek-chat", "ds/deepseek-flash"]
+    candidate_models = resolve_studio_models(model_tier, req_model)
 
     # ------------------------------------------------------------------
     # SUBJECT / FROM_NAME MODE
@@ -666,4 +664,662 @@ def run_ai_rephrase(cfg: dict[str, Any], data: dict[str, Any]) -> tuple[dict[str
         "freshness_pct": freshness_pct,
         "preserved_tags": [t for t in found_tags if t not in missing_tags],
         "missing_tags": missing_tags,
+    }, 200
+
+
+# ==============================================================================
+# SHARED SAVED PROMPTS LIBRARY (PostgreSQL — synced across Main App & PMTA Pulse)
+# ==============================================================================
+
+_PROMPTS_TABLE_READY = False
+
+_STARTER_SAVED_PROMPTS = [
+    (
+        "🎄 Christmas Promotion Redesign",
+        "Transform this creative into a warm, festive Christmas holiday promotion with a deep crimson & gold header banner, clean holiday accents, strong festive CTA button, and keep the exact same language, offer meaning, images, and every [tag] verbatim.",
+        "body",
+        "smart",
+        True,
+    ),
+    (
+        "🔥 High-Urgency Flash Offer",
+        "Rewrite and visually sharpen this creative into a high-converting limited-time flash offer with clear bullet benefits, bold contrast CTA button, and stronger urgency — keep the same language and all [tags] untouched.",
+        "body",
+        "smart",
+        False,
+    ),
+    (
+        "✨ Clean Inbox-Safe Minimalist",
+        "Simplify this email into a clean, lightweight, trustworthy minimalist layout with natural human copy, crisp spacing, no spammy styling, and a clear single CTA — keep the same language and all [tags] verbatim.",
+        "body",
+        "fast",
+        False,
+    ),
+    (
+        "🎄 Holiday / Christmas Subjects (10)",
+        "Generate 10 fresh, high-open Christmas / holiday promotion subject lines in the same language as this offer, under 50 characters, natural inbox-safe wording, preserving any [tags].",
+        "subject",
+        "smart",
+        True,
+    ),
+    (
+        "🛡️ High-Inbox Natural Subjects (8)",
+        "Generate 8 short, curiosity-driven, natural human subject lines (under 48 chars) that avoid spam trigger words and feel like a real notification or helpful update.",
+        "subject",
+        "fast",
+        False,
+    ),
+    (
+        "👤 Trustworthy Brand & Human FromNames (8)",
+        "Generate 8 realistic, trustworthy From Names (mix of friendly team names and clean brand-style senders) matching this offer's language and niche, with zero spammy symbols.",
+        "from_name",
+        "fast",
+        True,
+    ),
+]
+
+
+def _get_shared_pg_conn(*, write: bool = False):
+    """Connect to the shared Main App PostgreSQL database from either Main App or PMTA Pulse."""
+    import app.db as _db_mod
+    if write and hasattr(_db_mod, "get_source_watch_conn"):
+        return _db_mod.get_source_watch_conn()
+    if hasattr(_db_mod, "get_source_conn"):
+        return _db_mod.get_source_conn()
+    return _db_mod.get_conn()
+
+
+def ensure_saved_prompts_table() -> None:
+    global _PROMPTS_TABLE_READY
+    if _PROMPTS_TABLE_READY:
+        return
+    # Fast read-only existence check first (avoids DDL on scoped Pulse DB role)
+    try:
+        with _get_shared_pg_conn(write=False) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT to_regclass('public.ai_saved_prompts')")
+                if (cur.fetchone() or [None])[0]:
+                    _PROMPTS_TABLE_READY = True
+                    return
+    except Exception:
+        pass
+    with _get_shared_pg_conn(write=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ai_saved_prompts (
+                    id SERIAL PRIMARY KEY,
+                    title VARCHAR(160) NOT NULL,
+                    prompt TEXT NOT NULL,
+                    target VARCHAR(32) NOT NULL DEFAULT 'all',
+                    model_tier VARCHAR(16) NOT NULL DEFAULT 'smart',
+                    use_count INTEGER NOT NULL DEFAULT 0,
+                    is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+                    created_by VARCHAR(120) NOT NULL DEFAULT '',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
+            )
+            cur.execute("SELECT COUNT(*) FROM ai_saved_prompts")
+            cnt = int((cur.fetchone() or [0])[0] or 0)
+            if cnt == 0:
+                for title, prompt, target, tier, pinned in _STARTER_SAVED_PROMPTS:
+                    cur.execute(
+                        """
+                        INSERT INTO ai_saved_prompts (title, prompt, target, model_tier, is_pinned, created_by)
+                        VALUES (%s, %s, %s, %s, %s, 'system')
+                        """,
+                        (title, prompt, target, tier, pinned),
+                    )
+        conn.commit()
+    _PROMPTS_TABLE_READY = True
+
+
+def _prompt_row_to_dict(cols: list[str], row: tuple) -> dict[str, Any]:
+    d = dict(zip(cols, row))
+    for tk in ("created_at", "updated_at"):
+        if d.get(tk) is not None and hasattr(d[tk], "isoformat"):
+            d[tk] = d[tk].isoformat()
+    return d
+
+
+def list_saved_prompts(target: str = "") -> list[dict[str, Any]]:
+    ensure_saved_prompts_table()
+    tgt = str(target or "").strip().lower()
+    with _get_shared_pg_conn() as conn:
+        with conn.cursor() as cur:
+            if tgt in ("body", "subject", "from_name"):
+                cur.execute(
+                    """
+                    SELECT id, title, prompt, target, model_tier, use_count, is_pinned, created_by, created_at, updated_at
+                    FROM ai_saved_prompts
+                    WHERE target IN (%s, 'all')
+                    ORDER BY is_pinned DESC, (CASE WHEN target = %s THEN 0 ELSE 1 END), use_count DESC, updated_at DESC, id DESC
+                    """,
+                    (tgt, tgt),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT id, title, prompt, target, model_tier, use_count, is_pinned, created_by, created_at, updated_at
+                    FROM ai_saved_prompts
+                    ORDER BY is_pinned DESC, use_count DESC, updated_at DESC, id DESC
+                    """
+                )
+            cols = [c[0] for c in cur.description]
+            return [_prompt_row_to_dict(cols, r) for r in (cur.fetchall() or [])]
+
+
+def create_saved_prompt(data: dict[str, Any], created_by: str = "") -> tuple[dict[str, Any], int]:
+    ensure_saved_prompts_table()
+    title = str(data.get("title") or "").strip()[:160]
+    prompt = str(data.get("prompt") or "").strip()[:6000]
+    target = str(data.get("target") or "all").strip().lower()
+    if target not in ("body", "subject", "from_name", "all"):
+        target = "all"
+    model_tier = str(data.get("model_tier") or "smart").strip().lower()
+    if model_tier not in ("smart", "fast"):
+        model_tier = "smart"
+    is_pinned = bool(data.get("is_pinned", False))
+    if not prompt:
+        return {"ok": False, "error": "Prompt text is required."}, 400
+    if not title:
+        title = prompt[:60].strip() + ("…" if len(prompt) > 60 else "")
+    with _get_shared_pg_conn(write=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO ai_saved_prompts (title, prompt, target, model_tier, is_pinned, created_by)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id, title, prompt, target, model_tier, use_count, is_pinned, created_by, created_at, updated_at
+                """,
+                (title, prompt, target, model_tier, is_pinned, str(created_by or "")[:120]),
+            )
+            cols = [c[0] for c in cur.description]
+            item = _prompt_row_to_dict(cols, cur.fetchone())
+        conn.commit()
+    return {"ok": True, "prompt": item}, 201
+
+
+def update_saved_prompt(prompt_id: int, data: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    ensure_saved_prompts_table()
+    sets: list[str] = []
+    vals: list[Any] = []
+    if "title" in data:
+        t = str(data.get("title") or "").strip()[:160]
+        if not t:
+            return {"ok": False, "error": "Title cannot be empty."}, 400
+        sets.append("title = %s")
+        vals.append(t)
+    if "prompt" in data:
+        pr = str(data.get("prompt") or "").strip()[:6000]
+        if not pr:
+            return {"ok": False, "error": "Prompt cannot be empty."}, 400
+        sets.append("prompt = %s")
+        vals.append(pr)
+    if "target" in data:
+        tg = str(data.get("target") or "all").strip().lower()
+        if tg in ("body", "subject", "from_name", "all"):
+            sets.append("target = %s")
+            vals.append(tg)
+    if "model_tier" in data:
+        mt = str(data.get("model_tier") or "smart").strip().lower()
+        if mt in ("smart", "fast"):
+            sets.append("model_tier = %s")
+            vals.append(mt)
+    if "is_pinned" in data:
+        sets.append("is_pinned = %s")
+        vals.append(bool(data.get("is_pinned")))
+    if not sets:
+        return {"ok": False, "error": "Nothing to update."}, 400
+    sets.append("updated_at = NOW()")
+    vals.append(int(prompt_id))
+    with _get_shared_pg_conn(write=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                UPDATE ai_saved_prompts
+                SET {', '.join(sets)}
+                WHERE id = %s
+                RETURNING id, title, prompt, target, model_tier, use_count, is_pinned, created_by, created_at, updated_at
+                """,
+                vals,
+            )
+            row = cur.fetchone()
+            if not row:
+                return {"ok": False, "error": "Saved prompt not found."}, 404
+            cols = [c[0] for c in cur.description]
+            item = _prompt_row_to_dict(cols, row)
+        conn.commit()
+    return {"ok": True, "prompt": item}, 200
+
+
+def bump_saved_prompt_use(prompt_id: int) -> tuple[dict[str, Any], int]:
+    ensure_saved_prompts_table()
+    with _get_shared_pg_conn(write=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ai_saved_prompts SET use_count = use_count + 1, updated_at = NOW() WHERE id = %s RETURNING id, use_count",
+                (int(prompt_id),),
+            )
+            row = cur.fetchone()
+        conn.commit()
+    if not row:
+        return {"ok": False, "error": "Saved prompt not found."}, 404
+    return {"ok": True, "id": row[0], "use_count": row[1]}, 200
+
+
+def delete_saved_prompt(prompt_id: int) -> tuple[dict[str, Any], int]:
+    ensure_saved_prompts_table()
+    with _get_shared_pg_conn(write=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM ai_saved_prompts WHERE id = %s RETURNING id", (int(prompt_id),))
+            row = cur.fetchone()
+        conn.commit()
+    if not row:
+        return {"ok": False, "error": "Saved prompt not found."}, 404
+    return {"ok": True, "deleted_id": row[0]}, 200
+
+
+# ==============================================================================
+# CONVERSATIONAL AI CREATIVE STUDIO ENGINE (Multi-Turn Chat + Smart/Fast Models)
+# ==============================================================================
+
+def resolve_studio_models(model_tier: str = "smart", req_model: str = "") -> list[str]:
+    tier = str(model_tier or "smart").strip().lower()
+    rm = str(req_model or "").strip()
+    if tier == "fast":
+        chain = ["ds/deepseek-v4-flash-none", "ds/deepseek-v4-flash", "auto/pro-chat", "ds/deepseek-v4-pro-none"]
+    else:
+        chain = ["ds/deepseek-v4-pro-none", "ds/deepseek-v4-pro-low", "auto/best-chat", "ds/deepseek-v4-flash-none"]
+    if rm and rm not in ("auto/best-chat", "auto/default", "auto/pro-chat", "auto/smart", "auto/fast", ""):
+        chain = [rm] + chain
+    seen: set[str] = set()
+    out: list[str] = []
+    for m in chain:
+        if m and m not in seen:
+            seen.add(m)
+            out.append(m)
+    return out
+
+
+def _call_omniroute_messages(
+    cfg: dict[str, Any],
+    candidate_models: list[str],
+    messages: list[dict[str, str]],
+    *,
+    temperature: float,
+    max_tokens: int,
+    timeout: int = 120,
+) -> tuple[str, str, str]:
+    """Call OmniRoute /chat/completions with full multi-turn message history."""
+    endpoint = f"{cfg['base_url']}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {cfg['api_key']}",
+        "Content-Type": "application/json",
+    }
+    last_err = ""
+    for cand_model in candidate_models:
+        try:
+            resp = requests.post(
+                endpoint,
+                headers=headers,
+                json={
+                    "model": cand_model,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                },
+                timeout=timeout,
+            )
+            if resp.status_code == 200:
+                body_resp = resp.json() or {}
+                msg_obj = ((body_resp.get("choices") or [{}])[0].get("message") or {})
+                content = (msg_obj.get("content") or "").strip()
+                if content:
+                    return content, str(body_resp.get("model") or cand_model), ""
+                last_err = f"{cand_model}: empty content"
+                continue
+            last_err = f"OmniRoute HTTP {resp.status_code}: {resp.text[:220]}"
+        except Exception as exc:
+            last_err = str(exc)[:240]
+    return "", "", last_err or "Empty AI response"
+
+
+def _html_to_plain_snippet(html_str: str, limit: int = 1200) -> str:
+    if not html_str:
+        return ""
+    s = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html_str)
+    s = re.sub(r"(?s)<[^>]+>", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:limit]
+
+
+def _extract_img_srcs(html_str: str) -> list[str]:
+    if not html_str:
+        return []
+    found = re.findall(r'(?i)<img[^>]+src=["\']([^"\']+)["\']', html_str)
+    out: list[str] = []
+    seen: set[str] = set()
+    for u in found:
+        uu = u.strip()
+        if uu and uu not in seen:
+            seen.add(uu)
+            out.append(uu)
+    return out[:20]
+
+
+def _strip_code_fences(text: str) -> str:
+    t = str(text or "").strip()
+    if t.startswith("```"):
+        t = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", t)
+        t = re.sub(r"\s*```\s*$", "", t)
+    return t.strip()
+
+
+def run_ai_studio_chat(cfg: dict[str, Any], data: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """Conversational multi-turn AI Creative Studio (ChatGPT-like) for Body, Subject, and FromName."""
+    if not cfg.get("api_key"):
+        return {"ok": False, "error": "OmniRoute API key is not configured yet."}, 400
+
+    target = str(data.get("target") or "body").strip().lower()
+    if target not in ("body", "subject", "from_name"):
+        target = "body"
+
+    message = str(data.get("message") or "").strip()[:4000]
+    if not message:
+        return {"ok": False, "error": "Please enter a prompt or instruction for the AI."}, 400
+
+    current_content = str(data.get("current_content") or "").strip()
+    original_content = str(data.get("original_content") or current_content).strip()
+    model_tier = str(data.get("model_tier") or "smart").strip().lower()
+    if model_tier not in ("smart", "fast"):
+        model_tier = "smart"
+    edit_scope = str(data.get("edit_scope") or "auto").strip().lower()
+    if edit_scope not in ("auto", "copy_only", "full_design"):
+        edit_scope = "auto"
+
+    ctx = data.get("context") if isinstance(data.get("context"), dict) else {}
+    raw_history = data.get("history") if isinstance(data.get("history"), list) else []
+    prompt_id = data.get("prompt_id")
+    if prompt_id and str(prompt_id).isdigit():
+        try:
+            bump_saved_prompt_use(int(prompt_id))
+        except Exception:
+            pass
+
+    cleaned_hidden_spans = 0
+    if target == "body" and current_content:
+        current_content, cleaned_hidden_spans = strip_hidden_injector_spans(current_content)
+    if target == "body" and original_content:
+        original_content, _ = strip_hidden_injector_spans(original_content)
+
+    all_tag_sources = "\n".join([original_content, current_content, message])
+    found_tags = sorted(set(re.findall(r"\[[a-zA-Z0-9_.:-]+\]", all_tag_sources)))
+    req_model = str(data.get("model") or "").strip()[:160]
+    candidate_models = resolve_studio_models(model_tier, req_model)
+
+    clean_history: list[dict[str, str]] = []
+    for h in raw_history[-10:]:
+        if not isinstance(h, dict):
+            continue
+        role = str(h.get("role") or "").strip().lower()
+        content_h = str(h.get("content") or "").strip()[:1800]
+        if role in ("user", "assistant") and content_h:
+            clean_history.append({"role": role, "content": content_h})
+
+    # ------------------------------------------------------------------
+    # SUBJECT / FROM_NAME CONVERSATIONAL STUDIO
+    # ------------------------------------------------------------------
+    if target in ("subject", "from_name"):
+        kind_label = "Email Subject Line" if target == "subject" else "Email From Name (Sender Display Name)"
+        tags_rule = (
+            f"PROTECTED APP TAGS: Keep any required tags like {', '.join(found_tags)} 100% verbatim if present in the source or requested by the operator."
+            if found_tags else
+            "Preserve any [bracket_tags] like [un_8], [n_8], [date], [first_name] 100% verbatim whenever used."
+        )
+        body_snippet = _html_to_plain_snippet(str(ctx.get("body") or ""), 1200)
+        extra_ctx_lines = []
+        if ctx.get("subject") and target != "subject":
+            extra_ctx_lines.append(f"Current Subject: {str(ctx.get('subject'))[:220]}")
+        if ctx.get("from_name") and target != "from_name":
+            extra_ctx_lines.append(f"Current From Name: {str(ctx.get('from_name'))[:140]}")
+        if body_snippet:
+            extra_ctx_lines.append(f"Offer / Email Body Context: {body_snippet}")
+        ctx_block = "\n".join(extra_ctx_lines)
+
+        sys_prompt = (
+            f"You are an elite email marketing strategist & copywriter helping an operator craft high-converting, high-inbox {kind_label}s — "
+            "just like a sharp ChatGPT/Claude collaborator.\n"
+            "Follow the operator's natural-language instructions precisely (theme, holiday, tone, language, length, count, specific edits to numbered options like '#2' or '#4', etc.).\n"
+            f"{tags_rule}\n"
+            "If the operator asks for a specific number of options (e.g. 'give me 10' or '5 options'), return that exact count (max 20); otherwise default to 6 diverse, genuinely distinct options.\n"
+            "Match the language of the source/offer unless the operator asks to translate or use another language.\n"
+            "Avoid ALL-CAPS spam shouting or excessive punctuation unless explicitly requested.\n"
+            "Return STRICT JSON ONLY (no markdown fences, no extra prose outside JSON):\n"
+            "{\n"
+            '  "reply": "1-2 concise friendly sentences explaining what you crafted (like ChatGPT).",\n'
+            '  "options": [\n'
+            '    {"text": "the exact subject or from name", "angle": "2-4 word angle badge", "why": "short 1-line reason it works"}\n'
+            "  ]\n"
+            "}"
+        )
+
+        state_summary = (
+            f"Current {kind_label}:\n{current_content or '(empty — create from scratch using context & prompt)'}"
+            + (f"\n\n{ctx_block}" if ctx_block else "")
+        )
+        messages = [{"role": "system", "content": sys_prompt}]
+        messages.extend(clean_history)
+        messages.append({
+            "role": "user",
+            "content": f"{state_summary}\n\nOperator request:\n{message}\n\nRemember: respond with STRICT JSON ONLY matching {{\"reply\": \"...\", \"options\": [{{\"text\": \"...\", \"angle\": \"...\", \"why\": \"...\"}}]}}. Never prefix options with #1: or bullet numbers.",
+        })
+
+        content, used_model, err = _call_omniroute_messages(
+            cfg, candidate_models, messages, temperature=0.82, max_tokens=4096, timeout=90,
+        )
+        if err or not content:
+            return {"ok": False, "error": f"AI Studio error: {err}"}, 502
+
+        def _try_parse_json_obj(raw_s: str):
+            cands = []
+            s0 = _strip_code_fences(raw_s)
+            cands.append(s0)
+            m_f = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw_s, flags=re.IGNORECASE)
+            if m_f:
+                cands.append(m_f.group(1).strip())
+            m_o = re.search(r"\{[\s\S]*\}", s0)
+            if m_o:
+                cands.append(m_o.group(0).strip())
+            for cand in cands:
+                if not cand:
+                    continue
+                for attempt_s in (cand, re.sub(r",\s*([}\]])", r"\1", cand)):
+                    try:
+                        obj = json.loads(attempt_s, strict=False)
+                        if isinstance(obj, dict):
+                            return obj
+                    except Exception:
+                        pass
+            return None
+
+        parsed = _try_parse_json_obj(content)
+        cleaned_c = _strip_code_fences(content)
+        reply_txt = ""
+        raw_opts = []
+        if isinstance(parsed, dict):
+            reply_txt = str(parsed.get("reply") or parsed.get("advice") or "").strip()
+            raw_opts = parsed.get("options") or parsed.get("suggestions") or []
+        else:
+            # Regex salvage for partially valid JSON objects containing "text": "..."
+            m_rep = re.search(r'"reply"\s*:\s*"((?:[^"\\]|\\.)*)"', cleaned_c)
+            if m_rep:
+                try:
+                    reply_txt = json.loads('"' + m_rep.group(1) + '"')
+                except Exception:
+                    reply_txt = m_rep.group(1)
+            for m_it in re.finditer(
+                r'"text"\s*:\s*"((?:[^"\\]|\\.)*)"(?:[^{}]*?"angle"\s*:\s*"((?:[^"\\]|\\.)*)")?(?:[^{}]*?"why"\s*:\s*"((?:[^"\\]|\\.)*)")?',
+                cleaned_c,
+                flags=re.DOTALL,
+            ):
+                def _u(v: str | None) -> str:
+                    if not v:
+                        return ""
+                    try:
+                        return json.loads('"' + v + '"')
+                    except Exception:
+                        return v.replace('\"', '"')
+                t_val = _u(m_it.group(1)).strip()
+                if t_val:
+                    raw_opts.append({"text": t_val, "angle": _u(m_it.group(2)) or "AI Option", "why": _u(m_it.group(3))})
+            if not raw_opts:
+                lines = []
+                for ln in cleaned_c.splitlines():
+                    s_ln = ln.strip()
+                    if not s_ln or s_ln in ("{", "}", "[", "]", "},", "],") or re.match(r'^"(?:reply|options|suggestions|angle|why|text)"\s*:', s_ln):
+                        continue
+                    s_ln = re.sub(r"^(?:#\s*\d+\s*[:\)\-\.]?|[\-\*•\d\.\)]+)\s*", "", s_ln).strip().strip('"').strip(",")
+                    if s_ln and len(s_ln) >= 2:
+                        lines.append(s_ln)
+                raw_opts = [{"text": ln, "angle": "AI Option", "why": ""} for ln in lines[:12]]
+            if not reply_txt:
+                reply_txt = f"Generated {len(raw_opts)} options based on your prompt."
+
+        clean_opts = []
+        seen_t: set[str] = set()
+        for item in raw_opts:
+            if isinstance(item, str):
+                t = item.strip()
+                angle, why = "AI Option", ""
+            elif isinstance(item, dict):
+                t = str(item.get("text") or "").strip()
+                angle = str(item.get("angle") or "AI Option").strip()[:48]
+                why = str(item.get("why") or "").strip()[:180]
+            else:
+                continue
+            if not t or t.lower() in seen_t:
+                continue
+            seen_t.add(t.lower())
+            clean_opts.append({"text": t, "angle": angle, "why": why})
+
+        return {
+            "ok": True,
+            "target": target,
+            "model": used_model,
+            "model_tier": model_tier,
+            "reply": reply_txt or f"Here are {len(clean_opts)} fresh options tailored to your request.",
+            "options": clean_opts[:20],
+            "protected_tags": found_tags,
+        }, 200
+
+    # ------------------------------------------------------------------
+    # EMAIL BODY CONVERSATIONAL STUDIO (Full Design + Copy + Multi-Turn)
+    # ------------------------------------------------------------------
+    img_srcs = _extract_img_srcs(current_content or original_content)
+    tags_rule = (
+        f"CRITICAL TAG PRESERVATION: You MUST keep EVERY SINGLE ONE of these exact [tag] tokens verbatim: {', '.join(found_tags)} "
+        "(exact spelling, exact brackets, NEVER translate, remove, encode, or break them)."
+        if found_tags else
+        "Preserve any [bracket_tags] like [url], [redirect], [unsub], [open], [n_8], [date] 100% verbatim."
+    )
+    imgs_rule = (
+        f"EXISTING IMAGES / TRACKING PIXELS: Keep existing <img> URLs ({', '.join(img_srcs[:8])}) intact unless the operator explicitly asks to remove or replace them. Never invent broken external image URLs — use clean inline HTML/CSS, tables, badges, borders, gradients, and Unicode/emoji accents for visual themes!"
+        if img_srcs else
+        "Do NOT invent fake external image URLs that will show broken images — build rich, crisp visual designs using clean inline HTML/CSS tables, colored banners, typography, borders, badges, CTA buttons, and tasteful Unicode icons/emojis."
+    )
+    if edit_scope == "copy_only":
+        scope_rule = (
+            "SCOPE = COPY ONLY: Keep the existing HTML structure, colors, fonts, layout, and inline CSS styles strictly intact — "
+            "only edit the wording/copy according to the operator's prompt."
+        )
+    elif edit_scope == "full_design":
+        scope_rule = (
+            "SCOPE = FULL VISUAL & COPY REDESIGN: Transform BOTH the visual HTML/CSS design (header banner, color palette, typography, cards, spacing, CTA button, seasonal/themed styling) AND the copy so it looks like a bespoke agency email creative."
+        )
+    else:
+        scope_rule = (
+            "SCOPE = SMART AUTO: Follow the operator's prompt naturally like an expert email designer + copywriter. "
+            "If they ask for a visual/theme/layout/color/holiday change (e.g., 'make it look like a Christmas promotion', 'dark mode', 'red button', 'modern redesign'), redesign the HTML/CSS visually AND adapt the copy. "
+            "If they ask only for a copy tweak (e.g., 'shorten paragraph 2', 'translate to German', 'more urgent CTA'), keep the rest of the current layout cleanly intact and apply their exact edit."
+        )
+
+    sys_prompt = (
+        "You are an elite email creative director, HTML/CSS email developer, and direct-response copywriter collaborating with an operator in a live chat studio.\n"
+        "The operator talks to you naturally (just like ChatGPT/Claude) to transform, redesign, polish, translate, or create HTML email creatives from scratch.\n"
+        f"{scope_rule}\n"
+        f"{tags_rule}\n"
+        f"{imgs_rule}\n"
+        "EMAIL HTML RULES:\n"
+        "- Produce COMPLETE, valid, ready-to-send email HTML using email-client-safe inline styles (max-width ~600px, clean padding, high readability on desktop & mobile).\n"
+        "- NEVER truncate, abbreviate, or write '<!-- rest unchanged -->' — ALWAYS output the COMPLETE updated HTML.\n"
+        "- NEVER add <script> tags. Keep all CTA links (<a href=\"[url]\"> / [redirect]) and unsubscribe links ([unsub]) clearly clickable.\n"
+        "- Match the existing creative's language unless the operator asks to change language.\n"
+        "OUTPUT FORMAT — use these EXACT delimiters:\n"
+        "<<<REPLY>>>\n"
+        "1-2 friendly, direct sentences confirming what you changed (like a sharp AI assistant).\n"
+        "<<<CHANGES>>>\n"
+        "- Concrete change 1\n"
+        "- Concrete change 2\n"
+        "- Concrete change 3\n"
+        "<<<HTML>>>\n"
+        "<the COMPLETE updated HTML email creative — no markdown code fences>\n"
+        "<<<END_HTML>>>"
+    )
+
+    body_prompt_parts = []
+    if ctx.get("subject"):
+        body_prompt_parts.append(f"Current Subject: {str(ctx.get('subject'))[:220]}")
+    if ctx.get("from_name"):
+        body_prompt_parts.append(f"Current FromName: {str(ctx.get('from_name'))[:140]}")
+    if current_content:
+        body_prompt_parts.append(f"CURRENT EMAIL BODY HTML (apply the operator's request to THIS version):\n{current_content}")
+    else:
+        body_prompt_parts.append("CURRENT EMAIL BODY HTML: (empty — create a complete, ready-to-send HTML email creative from scratch based on the operator's request!)")
+    body_prompt_parts.append(f"OPERATOR REQUEST:\n{message}")
+
+    messages = [{"role": "system", "content": sys_prompt}]
+    messages.extend(clean_history)
+    messages.append({"role": "user", "content": "\n\n".join(body_prompt_parts)})
+
+    est_tokens = max(4096, min(16384, int(len(current_content) / 2.2) + 4500))
+    content, used_model, err = _call_omniroute_messages(
+        cfg, candidate_models, messages, temperature=0.72, max_tokens=est_tokens, timeout=150,
+    )
+    if err or not content:
+        return {"ok": False, "error": f"AI Studio error: {err}"}, 502
+
+    reply_txt = _extract_section(content, "<<<REPLY>>>", ("<<<CHANGES>>>", "<<<HTML>>>"))
+    changes_raw = _extract_section(content, "<<<CHANGES>>>", ("<<<HTML>>>", "<<<END_HTML>>>"))
+    out_html = _extract_section(content, "<<<HTML>>>", ("<<<END_HTML>>>",))
+    if not out_html:
+        m_fence = re.search(r"```(?:html)?\s*([\s\S]*?)```", content, flags=re.IGNORECASE)
+        if m_fence:
+            out_html = m_fence.group(1).strip()
+        elif "<" in content and ">" in content:
+            out_html = _strip_code_fences(content)
+    out_html = _strip_code_fences(out_html)
+    if not out_html:
+        return {"ok": False, "error": "AI replied without HTML output. Try rephrasing your prompt."}, 502
+
+    changes_list = [
+        re.sub(r"^[\-\*•\d\.\)\s]+", "", ln).strip()
+        for ln in changes_raw.splitlines()
+        if ln.strip()
+    ][:8]
+    missing_tags = [tg for tg in found_tags if tg not in out_html]
+
+    return {
+        "ok": True,
+        "target": "body",
+        "model": used_model,
+        "model_tier": model_tier,
+        "reply": reply_txt or "Updated your email creative based on your prompt.",
+        "changes": changes_list,
+        "html": out_html,
+        "protected_tags": found_tags,
+        "missing_tags": missing_tags,
+        "cleaned_hidden_spans": cleaned_hidden_spans,
     }, 200

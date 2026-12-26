@@ -1167,89 +1167,194 @@
                TAB 4 — AI REPHRASER (BODY, SUBJECT & FROM NAME)
                ============================================================ -->
           <div id="etm-tab-ai-rephrase" class="etm-tab-panel">
-            <div class="air-wrap">
-              <div class="air-card">
-                <div class="air-row" style="justify-content:space-between;margin-bottom:10px;">
+            <div class="air-studio-wrap">
+              <!-- TOP STUDIO BAR -->
+              <div class="air-topbar">
+                <div class="air-topbar-left">
                   <div>
-                    <h1 style="margin:0;font-size:18px;">✨ AI Copy Rephraser &amp; Persuasion Studio</h1>
-                    <p class="subtitle" style="margin:4px 0 0;">Rephrase your Email Body, Subject, or FromName — stronger CTA, softer tone, or AI convincing edits. <strong>All app tags like <code>[n_8]</code>, <code>[date]</code>, <code>[url]</code>, <code>[unsub]</code> are preserved untouched.</strong></p>
+                    <h1 style="margin:0;font-size:17px;">✨ AI Creative Studio</h1>
+                    <div style="font-size:11.5px;color:#94a3b8;">Chat naturally like ChatGPT to redesign creatives, subjects &amp; from names — all <code>[tags]</code> preserved.</div>
                   </div>
-                  <div class="air-row" id="air-target-pills">
-                    <button type="button" class="air-pill" data-air-target="body">📧 Email Body</button>
-                    <button type="button" class="air-pill" data-air-target="subject">📝 Subject</button>
-                    <button type="button" class="air-pill" data-air-target="from_name">👤 FromName</button>
-                  </div>
-                </div>
-
-                <div style="margin-bottom:10px;">
-                  <div style="font-size:11.5px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Tone &amp; Strategy</div>
-                  <div class="air-row" id="air-mode-pills">
-                    <button type="button" class="air-pill" data-air-mode="aggressive">🔥 Aggressive &amp; Strong CTA</button>
-                    <button type="button" class="air-pill" data-air-mode="soft">🕊️ Soft &amp; Trustworthy</button>
-                    <button type="button" class="air-pill active" data-air-mode="convincing">💎 Convincing &amp; High-Converting</button>
-                    <button type="button" class="air-pill" data-air-mode="clean">✨ Clean &amp; Professional</button>
-                    <button type="button" class="air-pill" data-air-mode="suggest">💡 AI Best Suggestions</button>
+                  <div class="air-seg" id="air-target-pills">
+                    <button type="button" class="air-seg-btn active" data-air-target="body">📧 Email Body</button>
+                    <button type="button" class="air-seg-btn" data-air-target="subject">📝 Subject</button>
+                    <button type="button" class="air-seg-btn" data-air-target="from_name">👤 FromName</button>
                   </div>
                 </div>
-
-                <div id="air-scope-wrap" style="margin-bottom:10px;">
-                  <div style="font-size:11.5px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Body Rewrite Mode</div>
-                  <div class="air-row" id="air-scope-pills">
-                    <button type="button" class="air-pill active" data-air-scope="copy">✍️ Rewrite Copy (Keep Layout &amp; Images)</button>
-                    <button type="button" class="air-pill" data-air-scope="redesign">🎨 Fresh Redesign + Rewrite Copy</button>
+                <div class="air-topbar-right">
+                  <div class="air-seg" id="air-tier-pills" title="Smart (Pro) for creative redesigns & nuanced copy · Fast for sub-second tweaks">
+                    <button type="button" class="air-seg-btn active" data-air-tier="smart">🧠 Smart (Pro)</button>
+                    <button type="button" class="air-seg-btn" data-air-tier="fast">⚡ Fast</button>
                   </div>
-                </div>
-
-                <div style="margin-bottom:10px;">
-                  <div class="air-row" style="justify-content:space-between;margin-bottom:5px;">
-                    <label for="air-input" style="font-size:12px;font-weight:700;color:#cbd5e1;" id="air-input-label">Source Text</label>
-                    <button type="button" class="ec-btn-small" id="air-reload-btn">↻ Reload from Send Page</button>
+                  <div class="air-seg" id="air-scope-wrap" title="Choose how freely AI edits HTML/CSS layout">
+                    <button type="button" class="air-seg-btn active" data-air-scope="auto">✨ Auto</button>
+                    <button type="button" class="air-seg-btn" data-air-scope="full_design">🎨 Redesign</button>
+                    <button type="button" class="air-seg-btn" data-air-scope="copy_only">✍️ Copy Only</button>
                   </div>
-                  <textarea id="air-input" class="air-textarea" placeholder="Paste or load your Email Body HTML, Subject, or FromName..."></textarea>
-                  <div id="air-detected-tags" style="margin-top:6px;font-size:11.5px;color:#94a3b8;"></div>
-                </div>
-
-                <div style="margin-bottom:12px;">
-                  <label for="air-custom-instr" style="display:block;font-size:12px;font-weight:600;color:#cbd5e1;margin-bottom:5px;">Custom AI Instruction (optional)</label>
-                  <input id="air-custom-instr" class="air-input" type="text" placeholder="e.g. Make CTA button more urgent, keep Swedish, shorten intro, emphasize security..." />
-                </div>
-
-                <div class="air-row">
-                  <button type="button" class="ec-btn-primary" id="air-run-btn">✨ Rephrase with AI</button>
-                  <span id="air-status" style="font-size:12.5px;color:#94a3b8;"></span>
+                  <button type="button" class="ec-btn-small" id="air-prompts-toggle">📚 Saved Prompts (<span id="air-prompts-count">0</span>)</button>
+                  <button type="button" class="ec-btn-small" id="air-reload-btn" title="Reload original text from Send Page">↻ Reload</button>
                 </div>
               </div>
 
-              <!-- RESULTS CARD -->
-              <div class="air-card" id="air-results-card" hidden>
-                <div id="air-advice-box" style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:rgba(99,102,241,0.12);border:1px solid rgba(99,102,241,0.3);font-size:12.5px;color:#e0e7ff;" hidden></div>
+              <!-- SAVED PROMPTS QUICK BAR -->
+              <div class="air-saved-bar">
+                <span class="air-saved-label">📌 Saved:</span>
+                <div class="air-saved-chips" id="air-saved-quick-chips">
+                  <span style="font-size:11.5px;color:#64748b;">Loading saved prompts…</span>
+                </div>
+                <button type="button" class="ec-btn-small" id="air-open-new-prompt">+ New Prompt</button>
+              </div>
 
-                <!-- Subject / FromName Suggestions -->
-                <div id="air-header-results" hidden>
-                  <div style="font-size:12px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:8px;">AI Suggestions (click one to select or Apply directly)</div>
-                  <div class="air-sug-list" id="air-sug-list"></div>
+              <!-- SAVED PROMPTS LIBRARY DRAWER -->
+              <div class="air-saved-drawer" id="air-saved-drawer" hidden>
+                <div class="air-row" style="justify-content:space-between;">
+                  <div class="air-row">
+                    <strong style="font-size:13.5px;color:#f8fafc;">📚 Saved Prompts Library</strong>
+                    <span style="font-size:11.5px;color:#94a3b8;">Synced live across Main App &amp; PMTA Pulse</span>
+                  </div>
+                  <div class="air-row">
+                    <input type="search" id="air-sp-search" class="air-input" style="width:190px;padding:5px 9px;font-size:12px;" placeholder="Search prompts..." />
+                    <select id="air-sp-filter" class="air-input" style="width:auto;padding:5px 9px;font-size:12px;">
+                      <option value="all_view">All Targets</option>
+                      <option value="body">Email Body</option>
+                      <option value="subject">Subject</option>
+                      <option value="from_name">FromName</option>
+                      <option value="all">Universal (All)</option>
+                    </select>
+                    <button type="button" class="ec-btn-primary" style="padding:5px 11px;font-size:12px;" id="air-sp-add-btn">+ New</button>
+                    <button type="button" class="ec-btn-small" id="air-sp-close-btn">✕ Close</button>
+                  </div>
                 </div>
 
-                <!-- Email Body Result -->
-                <div id="air-body-results" hidden>
-                  <div id="air-edits-box" style="margin-bottom:12px;font-size:12.5px;color:#cbd5e1;"></div>
-                  <div class="air-row" style="justify-content:space-between;margin-bottom:8px;">
-                    <strong style="font-size:13px;color:#f8fafc;">Rephrased HTML &amp; Live Preview</strong>
+                <!-- Create / Edit Prompt Form -->
+                <div class="air-saved-form" id="air-sp-form" hidden>
+                  <input type="hidden" id="air-sp-edit-id" value="" />
+                  <div class="air-row">
+                    <input type="text" id="air-sp-title" class="air-input" style="flex:1;min-width:200px;" placeholder="Prompt title (e.g. 🎄 Christmas Promotion Redesign)" />
+                    <select id="air-sp-target" class="air-input" style="width:auto;">
+                      <option value="body">Email Body</option>
+                      <option value="subject">Subject</option>
+                      <option value="from_name">FromName</option>
+                      <option value="all">All Targets</option>
+                    </select>
+                    <select id="air-sp-tier" class="air-input" style="width:auto;">
+                      <option value="smart">🧠 Smart (Pro)</option>
+                      <option value="fast">⚡ Fast</option>
+                    </select>
+                    <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#cbd5e1;cursor:pointer;">
+                      <input type="checkbox" id="air-sp-pinned" style="width:auto;" /> Pin to quick bar
+                    </label>
+                  </div>
+                  <textarea id="air-sp-text" class="air-prompt-box" style="min-height:76px;" placeholder="Write the reusable prompt instruction..."></textarea>
+                  <div class="air-row" style="justify-content:flex-end;">
+                    <button type="button" class="ec-btn-small" id="air-sp-cancel-form">Cancel</button>
+                    <button type="button" class="ec-btn-primary" style="padding:6px 14px;font-size:12px;" id="air-sp-save-form">💾 Save Prompt</button>
+                  </div>
+                </div>
+
+                <div class="air-saved-grid" id="air-sp-grid"></div>
+              </div>
+
+              <!-- MAIN 2-COLUMN SPLIT STUDIO -->
+              <div class="air-split">
+                <!-- LEFT: CHAT & PROMPT COMPOSER -->
+                <div class="air-panel">
+                  <div class="air-row" style="justify-content:space-between;">
+                    <span style="font-size:12px;font-weight:800;color:#94a3b8;text-transform:uppercase;">💬 AI Chat Assistant</span>
                     <div class="air-row">
-                      <button type="button" class="ec-btn-small" id="air-copy-body">Copy HTML</button>
-                      <button type="button" class="ec-btn-small" id="air-to-injector">⚡ → Tag Injector</button>
-                      <button type="button" class="etm-apply-inline" id="air-apply-body">✓ Apply to Email Body</button>
+                      <button type="button" class="ec-btn-small" id="air-undo-btn" disabled title="Step back to previous AI revision">↺ Undo</button>
+                      <button type="button" class="ec-btn-small" id="air-reset-chat-btn" title="Clear chat and reset to original">⟲ Reset</button>
                     </div>
                   </div>
-                  <div class="air-body-grid">
-                    <textarea id="air-body-out" class="air-textarea" style="height:340px;"></textarea>
-                    <iframe id="air-body-preview" class="air-preview-frame" sandbox="" title="AI Rephrased Body Preview"></iframe>
+
+                  <div class="air-quick-chips" id="air-quick-chips"></div>
+
+                  <div class="air-chat-log" id="air-chat-log"></div>
+
+                  <!-- Quick Inline Save Current Prompt -->
+                  <div class="air-save-inline" id="air-save-inline" hidden>
+                    <input type="text" id="air-quick-save-title" class="air-input" style="flex:1;min-width:150px;padding:5px 8px;font-size:12px;" placeholder="Name this prompt (e.g. Christmas Promo)..." />
+                    <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#cbd5e1;cursor:pointer;">
+                      <input type="checkbox" id="air-quick-save-pin" checked style="width:auto;" /> Pin
+                    </label>
+                    <button type="button" class="ec-btn-primary" style="padding:5px 10px;font-size:11.5px;" id="air-quick-save-go">Save</button>
+                    <button type="button" class="ec-btn-small" id="air-quick-save-cancel">✕</button>
+                  </div>
+
+                  <div class="air-composer">
+                    <textarea id="air-prompt-input" class="air-prompt-box" placeholder="Talk to AI like ChatGPT… e.g. 'Make this creative look like a Christmas promotion with a festive crimson &amp; gold header, keep Swedish and keep all [tags]'"></textarea>
+                    <div class="air-row" style="justify-content:space-between;">
+                      <div class="air-row">
+                        <button type="button" class="ec-btn-small" id="air-save-current-btn" title="Save this prompt to your library">💾 Save Prompt</button>
+                        <span id="air-status" style="font-size:12px;color:#94a3b8;"></span>
+                      </div>
+                      <button type="button" class="ec-btn-primary" id="air-run-btn">✨ Send to AI</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- RIGHT: LIVE RESULT & PREVIEW / MULTI-OPTION PICKER -->
+                <div class="air-panel">
+                  <!-- BODY VIEW -->
+                  <div id="air-right-body" style="display:flex;flex-direction:column;gap:10px;flex:1;">
+                    <div class="air-row" style="justify-content:space-between;">
+                      <div class="air-view-tabs" id="air-body-vtabs">
+                        <button type="button" class="air-vtab active" data-air-bview="preview">👁️ Live Preview</button>
+                        <button type="button" class="air-vtab" data-air-bview="code">&lt;/&gt; HTML Code</button>
+                        <button type="button" class="air-vtab" data-air-bview="source">📄 Original Source</button>
+                      </div>
+                      <div class="air-row">
+                        <button type="button" class="ec-btn-small" id="air-copy-body">Copy HTML</button>
+                        <button type="button" class="ec-btn-small" id="air-to-injector">⚡ → Injector</button>
+                        <button type="button" class="etm-apply-inline" id="air-apply-body">✓ Apply Body</button>
+                      </div>
+                    </div>
+
+                    <div id="air-body-v-preview" style="display:flex;flex-direction:column;flex:1;">
+                      <iframe id="air-body-preview" class="air-preview-tall" sandbox="" title="AI Creative Live Preview"></iframe>
+                    </div>
+                    <div id="air-body-v-code" style="display:none;flex-direction:column;flex:1;">
+                      <textarea id="air-body-out" class="air-code-tall" placeholder="Live AI HTML output appears here (you can also edit it directly)..."></textarea>
+                    </div>
+                    <div id="air-body-v-source" style="display:none;flex-direction:column;flex:1;">
+                      <textarea id="air-input" class="air-code-tall" placeholder="Paste or load your source Email Body HTML (or leave blank to generate from scratch)..."></textarea>
+                    </div>
+
+                    <div id="air-detected-tags" style="font-size:11.5px;color:#94a3b8;"></div>
+                  </div>
+
+                  <!-- SUBJECT / FROM_NAME VIEW -->
+                  <div id="air-right-header" hidden style="display:flex;flex-direction:column;gap:10px;flex:1;">
+                    <div>
+                      <div class="air-row" style="justify-content:space-between;margin-bottom:4px;">
+                        <label for="air-hdr-input" style="font-size:12px;font-weight:700;color:#cbd5e1;" id="air-input-label">Current Subject</label>
+                        <div id="air-hdr-tags" style="font-size:11px;color:#94a3b8;"></div>
+                      </div>
+                      <input id="air-hdr-input" class="air-input" type="text" placeholder="Current Subject or FromName (optional — leave blank to generate from scratch)..." />
+                    </div>
+
+                    <div class="air-row" style="justify-content:space-between;padding-top:4px;border-top:1px solid #242e44;">
+                      <div class="air-row">
+                        <strong style="font-size:12.5px;color:#f8fafc;" id="air-opt-heading">AI Options</strong>
+                        <button type="button" class="ec-btn-small" id="air-opt-sel-all">Select All</button>
+                        <button type="button" class="ec-btn-small" id="air-opt-sel-none">Clear</button>
+                      </div>
+                      <div class="air-row">
+                        <button type="button" class="ec-btn-small" id="air-opt-copy-sel" disabled>📋 Copy Selected</button>
+                        <button type="button" class="etm-apply-inline" id="air-opt-apply-sel" disabled>✓ Apply Selected</button>
+                      </div>
+                    </div>
+
+                    <div class="air-opt-list" id="air-sug-list">
+                      <div style="padding:28px 16px;text-align:center;color:#64748b;font-size:12.5px;border:1px dashed #2a354d;border-radius:10px;">
+                        Ask the AI on the left (e.g. <em>"Give me 10 Christmas Swedish subjects under 45 chars with [un_8]"</em>) or click a Saved Prompt / Quick Chip above.
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-
         </div>
 
         <!-- FOOTER -->
@@ -1579,20 +1684,22 @@
         return {
           value: val,
           applyTarget: 'body',
-          variant: `ai-rephrase-${_airMode}`,
+          variant: 'ai-studio',
           isRfc2047: false,
-          summary: `AI Rephraser (<strong>${escHtml(_airMode)}</strong>) · <strong>${val.length.toLocaleString()} chars</strong> → <strong>Email Body</strong>`,
+          summary: `AI Creative Studio · <strong>${val.length.toLocaleString()} chars</strong> → <strong>Email Body</strong>`,
           btnText: '✓ Apply to Email Body',
         };
       }
-      const val = _airLastSelectedText || document.getElementById('air-input')?.value || '';
+      const val = _airLastSelectedText || document.getElementById('air-hdr-input')?.value || '';
+      const lineCnt = val ? val.split('\n').filter(Boolean).length : 0;
+      const singleFirst = lineCnt > 1 ? val.split('\n').filter(Boolean)[0] : val;
       return {
-        value: val,
+        value: singleFirst,
         applyTarget: _airTarget,
-        variant: `ai-rephrase-${_airMode}`,
+        variant: 'ai-studio',
         isRfc2047: false,
-        summary: `AI Rephraser (<strong>${escHtml(_airMode)}</strong>) → <strong>${escHtml(tLabel)}</strong>`,
-        btnText: `✓ Apply to ${tLabel}`,
+        summary: `AI Creative Studio${lineCnt > 1 ? ` (<strong>${lineCnt} selected</strong>)` : ''} → <strong>${escHtml(tLabel)}</strong>`,
+        btnText: lineCnt > 1 ? `✓ Apply #1 &amp; Copy ${lineCnt} to ${tLabel}` : `✓ Apply to ${tLabel}`,
       };
     }
         if (_activeTab === 'tab-injector') {
@@ -1992,264 +2099,889 @@
       });
     });
 
-    // ---- Tab 4: AI Rephraser ----
-    function updateAirDetectedTags() {
-      const inp = document.getElementById('air-input')?.value || '';
-      const box = document.getElementById('air-detected-tags');
+    // ---- Tab 4: Conversational AI Creative Studio + Saved Prompts ----
+    let _airTier = (function () {
+      try { return localStorage.getItem('etm_air_tier') === 'fast' ? 'fast' : 'smart'; } catch (_e) { return 'smart'; }
+    })();
+    let _airEditScope = 'auto'; // 'auto' | 'full_design' | 'copy_only'
+    let _airBodyView = 'preview'; // 'preview' | 'code' | 'source'
+    let _airSavedPrompts = [];
+    let _airPromptsLoaded = false;
+
+    const _airChats = {
+      body: { history: [], revisions: [], revIdx: -1, original: '' },
+      subject: { history: [], options: [], checked: new Set(), original: '' },
+      from_name: { history: [], options: [], checked: new Set(), original: '' },
+    };
+
+    function _airApiBase() {
+      return (window.ETM_REPHRASE_URL || '/api/jm/ai/rephrase').replace(/\/rephrase\/?$/, '');
+    }
+
+    async function _airApiReq(method, path, bodyObj) {
+      const url = _airApiBase() + path;
+      const _pulseApi = (window.API && typeof window.API.post === 'function')
+        ? window.API
+        : (typeof API !== 'undefined' && API && typeof API.post === 'function' ? API : null);
+      if (method === 'POST' && _pulseApi && typeof _pulseApi.post === 'function') {
+        return await _pulseApi.post(url, bodyObj || {});
+      }
+      if (method === 'GET' && _pulseApi && typeof _pulseApi.get === 'function') {
+        return await _pulseApi.get(url);
+      }
+      const hdrs = { 'Content-Type': 'application/json' };
+      if (method !== 'GET' && url.startsWith('/api/ai')) {
+        try {
+          const mr = await fetch('/api/auth/me', { credentials: 'same-origin' });
+          const md = mr.ok ? await mr.json().catch(() => null) : null;
+          if (md && md.csrf_token) hdrs['X-CSRF-Token'] = String(md.csrf_token);
+        } catch (_e) {}
+      }
+      const opts = { method, headers: hdrs, credentials: 'same-origin' };
+      if (method !== 'GET' && bodyObj !== undefined) opts.body = JSON.stringify(bodyObj);
+      const resp = await fetch(url, opts);
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data.ok === false) {
+        throw new Error((data && data.error) || `Request failed (HTTP ${resp.status})`);
+      }
+      return data;
+    }
+
+    function _airCurChat() {
+      return _airChats[_airTarget] || _airChats.body;
+    }
+
+    function _airCurrentSourceText() {
+      if (_airTarget === 'body') {
+        return (document.getElementById('air-body-out')?.value || _airLastHtml || document.getElementById('air-input')?.value || '').trim();
+      }
+      return (document.getElementById('air-hdr-input')?.value || '').trim();
+    }
+
+    function _airSelectedOptionsList() {
+      const ch = _airChats[_airTarget];
+      if (!ch || !Array.isArray(ch.options) || !ch.options.length) return [];
+      const out = [];
+      ch.options.forEach((o, idx) => {
+        if (ch.checked.has(idx) && o && o.text) out.push(o.text);
+      });
+      return out;
+    }
+
+    function updateAirDetectedTags(missingTags) {
+      const raw = _airTarget === 'body'
+        ? (document.getElementById('air-body-out')?.value || document.getElementById('air-input')?.value || '')
+        : (document.getElementById('air-hdr-input')?.value || '');
+      const box = document.getElementById(_airTarget === 'body' ? 'air-detected-tags' : 'air-hdr-tags');
       if (!box) return;
-      const tags = Array.from(new Set(inp.match(/\[[a-zA-Z0-9_.:-]+\]/g) || []));
-      if (!tags.length) {
-        box.innerHTML = 'No <code>[tags]</code> detected yet — any tags you include will be preserved untouched.';
-      } else {
-        box.innerHTML = 'Protected app tags (kept 100% verbatim): ' + tags.map(tg => `<span class="air-tags-chip">${escHtml(tg)}</span>`).join('');
+      const tags = Array.from(new Set(raw.match(/\[[a-zA-Z0-9_.:-]+\]/g) || []));
+      let html = !tags.length
+        ? 'No <code>[tags]</code> detected yet — any tags you use are kept 100% verbatim.'
+        : 'Protected tags: ' + tags.map(tg => `<span class="air-tags-chip">${escHtml(tg)}</span>`).join('');
+      if (Array.isArray(missingTags) && missingTags.length) {
+        html += ` <span style="color:#fca5a5;font-weight:700;margin-left:6px;">⚠️ Missing: ${missingTags.map(escHtml).join(', ')}</span>`;
+      }
+      box.innerHTML = html;
+    }
+
+    function setAirBodyView(view) {
+      _airBodyView = view;
+      _overlay.querySelectorAll('[data-air-bview]').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-air-bview') === view);
+      });
+      const pv = document.getElementById('air-body-v-preview');
+      const cd = document.getElementById('air-body-v-code');
+      const sr = document.getElementById('air-body-v-source');
+      if (pv) pv.style.display = (view === 'preview') ? 'flex' : 'none';
+      if (cd) cd.style.display = (view === 'code') ? 'flex' : 'none';
+      if (sr) sr.style.display = (view === 'source') ? 'flex' : 'none';
+    }
+
+    function _airRefreshBodyPreview(htmlVal) {
+      const fr = document.getElementById('air-body-preview');
+      if (fr) {
+        fr.srcdoc = htmlVal || '<div style="font-family:system-ui,sans-serif;padding:40px 24px;color:#64748b;text-align:center;">No HTML creative loaded yet — ask the AI on the left to build one from scratch, or click <b>Original Source</b> to paste HTML!</div>';
       }
     }
 
-    function loadAirInputFromSession(tgt) {
-      const el = document.getElementById('air-input');
-      if (!el) return;
+    function _airSyncUndoBtn() {
+      const btn = document.getElementById('air-undo-btn');
+      if (!btn) return;
+      if (_airTarget === 'body') {
+        btn.disabled = !(_airChats.body.revIdx > 0);
+        btn.title = _airChats.body.revIdx > 0 ? `Undo to v${_airChats.body.revIdx}` : 'Nothing to undo';
+      } else {
+        btn.disabled = true;
+      }
+    }
+
+    function _airRenderQuickChips() {
+      const box = document.getElementById('air-quick-chips');
+      if (!box) return;
+      const presets = _airTarget === 'body' ? [
+        { label: '🎄 Christmas Promo', prompt: 'Make this creative look like a festive Christmas promotion with a rich red & gold holiday header banner, clean spacing, and strong CTA — keep the same language and all [tags] verbatim.' },
+        { label: '🔥 Stronger CTA', prompt: 'Make the copy punchier and more urgent with a high-contrast, irresistible CTA button — keep the same language and all [tags].' },
+        { label: '🕊️ Soft & Inbox-Safe', prompt: 'Soften the tone to feel warm, natural, human, and spam-filter safe without hype — keep all [tags].' },
+        { label: '🎨 Fresh Redesign', prompt: 'Give this email a fresh, modern, agency-grade HTML/CSS visual redesign with clean hierarchy and elevated persuasive copy — keep the same language and all [tags].' },
+        { label: '✂️ Shorter & Cleaner', prompt: 'Shorten the copy by ~35% so it reads fast and punchy with clear scannable structure — keep all [tags].' },
+      ] : _airTarget === 'subject' ? [
+        { label: '🎄 10 Christmas Subjects', prompt: 'Generate 10 festive Christmas promotion subject lines matching this offer\'s language, under 48 characters, natural inbox-safe wording.' },
+        { label: '🛡️ 8 Inbox-Safe', prompt: 'Generate 8 natural, human, curiosity-led subject lines under 45 chars that avoid spam trigger words.' },
+        { label: '🔥 8 High-Urgency', prompt: 'Generate 8 punchy, high-converting urgent subject lines that drive clicks without all-caps shouting.' },
+        { label: '✂️ Make Shorter', prompt: 'Make 8 ultra-short, crisp subject lines under 35 characters keeping the core offer hook.' },
+      ] : [
+        { label: '👤 8 Friendly Human', prompt: 'Generate 8 realistic, warm human sender From Names appropriate for this offer\'s country/language.' },
+        { label: '🏢 8 Brand / Team', prompt: 'Generate 8 clean, trustworthy brand & customer-team style From Names matching this offer.' },
+        { label: '🎄 8 Holiday Senders', prompt: 'Generate 8 festive, warm Christmas / holiday campaign From Names that still feel natural in the inbox.' },
+      ];
+      box.innerHTML = presets.map((p, i) =>
+        `<button type="button" class="air-qchip" data-air-qidx="${i}">${escHtml(p.label)}</button>`
+      ).join('');
+      box.querySelectorAll('[data-air-qidx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = presets[Number(btn.getAttribute('data-air-qidx'))];
+          if (!item) return;
+          const inp = document.getElementById('air-prompt-input');
+          if (inp) inp.value = item.prompt;
+          sendAirChatMessage(item.prompt);
+        });
+      });
+    }
+
+    function _airRenderChatLog(thinking) {
+      const logEl = document.getElementById('air-chat-log');
+      if (!logEl) return;
+      const ch = _airCurChat();
+      const welcome = _airTarget === 'body'
+        ? 'Tell me anything you want to change — e.g. <em>"Make this creative look like a Christmas promotion"</em>, <em>"Change the button to dark green &amp; shorten paragraph 2"</em>, or <em>"Translate to German"</em>. Follow-up messages edit your latest preview!'
+        : (_airTarget === 'subject'
+          ? 'Ask for any subjects — e.g. <em>"Give me 10 Christmas Swedish subjects under 45 chars with [un_8]"</em>, then follow up with <em>"Make #2 and #5 shorter"</em>!'
+          : 'Ask for any From Names — e.g. <em>"Give me 8 trustworthy Swedish wellness From Names"</em> or <em>"Make them sound more personal"</em>!');
+      let html = `<div class="air-bubble sys">${welcome}</div>`;
+      (ch.history || []).forEach((m) => {
+        if (m.role === 'user') {
+          html += `<div class="air-bubble user">${escHtml(m.content)}</div>`;
+        } else {
+          const bullets = Array.isArray(m.changes) && m.changes.length
+            ? `<ul>${m.changes.map(c => `<li>${escHtml(c)}</li>`).join('')}</ul>`
+            : '';
+          const restoreBtn = (_airTarget === 'body' && typeof m.revIdx === 'number' && _airChats.body.revisions[m.revIdx])
+            ? `<button type="button" class="ec-btn-small" data-air-restore="${m.revIdx}" style="padding:2px 7px;font-size:11px;">↺ Restore v${m.revIdx + 1}</button>`
+            : '';
+          const metaLine = (m.model || restoreBtn)
+            ? `<div class="air-bubble-meta"><span>${m.model ? `🤖 ${escHtml(m.model)}` : ''}</span>${restoreBtn}</div>`
+            : '';
+          html += `<div class="air-bubble ai"><div>${escHtml(m.content)}</div>${bullets}${metaLine}</div>`;
+        }
+      });
+      if (thinking) {
+        html += `<div class="air-bubble ai"><div class="air-typing"><span></span><span></span><span></span></div> <span style="font-size:11.5px;color:#94a3b8;margin-left:6px;">AI is crafting your ${_airTarget === 'body' ? 'creative' : 'options'}…</span></div>`;
+      }
+      logEl.innerHTML = html;
+      logEl.scrollTop = logEl.scrollHeight;
+      logEl.querySelectorAll('[data-air-restore]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rIdx = Number(btn.getAttribute('data-air-restore'));
+          const rev = _airChats.body.revisions[rIdx];
+          if (!rev) return;
+          _airChats.body.revIdx = rIdx;
+          _airLastHtml = rev;
+          const outTa = document.getElementById('air-body-out');
+          if (outTa) outTa.value = rev;
+          _airRefreshBodyPreview(rev);
+          _airSyncUndoBtn();
+          updateAirDetectedTags();
+          syncFooterAndHeader();
+          showToast(`Restored creative v${rIdx + 1}`);
+        });
+      });
+    }
+
+    function _airRenderHeaderOptions() {
+      const listEl = document.getElementById('air-sug-list');
+      const headEl = document.getElementById('air-opt-heading');
+      const copySelBtn = document.getElementById('air-opt-copy-sel');
+      const applySelBtn = document.getElementById('air-opt-apply-sel');
+      const ch = _airChats[_airTarget];
+      if (!listEl || !ch) return;
+      const opts = ch.options || [];
+      const selList = _airSelectedOptionsList();
+      _airLastSelectedText = selList.length ? selList.join('\n') : (opts[0]?.text || '');
+
+      if (headEl) headEl.textContent = opts.length ? `AI Options (${opts.length}) · ${selList.length} selected` : 'AI Options';
+      if (copySelBtn) {
+        copySelBtn.disabled = !selList.length;
+        copySelBtn.textContent = selList.length > 1 ? `📋 Copy Selected (${selList.length} lines)` : '📋 Copy Selected';
+      }
+      if (applySelBtn) {
+        applySelBtn.disabled = !selList.length;
+        applySelBtn.textContent = selList.length > 1 ? `✓ Apply Selected (${selList.length})` : `✓ Apply to ${targetDisplayLabel(_airTarget)}`;
+      }
+      if (!opts.length) {
+        listEl.innerHTML = `<div style="padding:28px 16px;text-align:center;color:#64748b;font-size:12.5px;border:1px dashed #2a354d;border-radius:10px;">
+          Ask the AI on the left (e.g. <em>"Give me 10 Christmas subjects under 45 chars"</em>) or click a Saved Prompt / Quick Chip.
+        </div>`;
+        syncFooterAndHeader();
+        return;
+      }
+
+      listEl.innerHTML = opts.map((s, idx) => {
+        const isChk = ch.checked.has(idx);
+        const charCnt = String(s.text || '').length;
+        return `<div class="air-opt-card ${isChk ? 'selected' : ''}" data-air-idx="${idx}">
+          <input type="checkbox" class="air-opt-check" data-air-chk="${idx}" ${isChk ? 'checked' : ''} />
+          <div style="flex:1;min-width:0;">
+            <div class="air-row" style="justify-content:space-between;margin-bottom:3px;">
+              <div class="air-row" style="gap:6px;">
+                <span class="air-opt-num">#${idx + 1}</span>
+                <span class="air-badge">${escHtml(s.angle || 'AI')}</span>
+                <span style="font-size:11px;color:#64748b;">${charCnt} chars</span>
+              </div>
+              <div class="air-row" style="gap:4px;">
+                <button type="button" class="ec-btn-small" data-air-copy="${idx}">Copy</button>
+                <button type="button" class="ec-btn-small" data-air-toconv="${idx}">📝 Converter</button>
+                <button type="button" class="etm-apply-inline" data-air-apply="${idx}" style="padding:3px 9px;font-size:11.5px;">✓ Apply</button>
+              </div>
+            </div>
+            <div class="air-sug-text" style="margin:3px 0 2px;font-size:13.8px;">${escHtml(s.text)}</div>
+            ${s.why ? `<div class="air-sug-why">${escHtml(s.why)}</div>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+
+      listEl.querySelectorAll('.air-opt-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('button') || e.target.closest('input.air-opt-check')) return;
+          const idx = Number(card.getAttribute('data-air-idx'));
+          if (ch.checked.has(idx)) ch.checked.delete(idx);
+          else ch.checked.add(idx);
+          _airRenderHeaderOptions();
+        });
+      });
+      listEl.querySelectorAll('input.air-opt-check').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const idx = Number(cb.getAttribute('data-air-chk'));
+          if (cb.checked) ch.checked.add(idx);
+          else ch.checked.delete(idx);
+          _airRenderHeaderOptions();
+        });
+      });
+      listEl.querySelectorAll('[data-air-copy]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const i = Number(btn.getAttribute('data-air-copy'));
+          if (await copySafe(opts[i]?.text || '')) { flashButtonCopied(btn); showToast('Copied option'); }
+        });
+      });
+      listEl.querySelectorAll('[data-air-toconv]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.getAttribute('data-air-toconv'));
+          const val = opts[i]?.text || '';
+          _headerTarget = (_airTarget === 'from_name') ? 'from_name' : 'subject';
+          const ecIn = document.getElementById('ec-input');
+          if (ecIn) ecIn.value = val;
+          switchTab('tab-converter');
+          showToast('Loaded into Tag-Safe Subject Converter');
+        });
+      });
+      listEl.querySelectorAll('[data-air-apply]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.getAttribute('data-air-apply'));
+          const val = opts[i]?.text || '';
+          if (!val) return;
+          applyResultAndClose(val, { tab: 'tab-ai-rephrase', variant: `ai-studio-${_airTier}`, isRfc2047: false, applyTarget: _airTarget });
+        });
+      });
+      syncFooterAndHeader();
+    }
+
+    function _airApplySelectedHeaderOptions() {
+      const sel = _airSelectedOptionsList();
+      if (!sel.length) {
+        showToast('Select at least one option first');
+        return;
+      }
+      if (sel.length === 1) {
+        applyResultAndClose(sel[0], { tab: 'tab-ai-rephrase', variant: `ai-studio-${_airTier}`, isRfc2047: false, applyTarget: _airTarget });
+        return;
+      }
+      // Multiple selected: copy all lines to clipboard AND pass joined lines (single-line inputs automatically take line 1 or full value)
+      const joined = sel.join('\n');
+      copySafe(joined);
+      const isSingleInput = Boolean(
+        document.getElementById(_airTarget === 'from_name' ? 'send-from-name' : 'send-subject')?.tagName === 'INPUT'
+        || document.getElementById('pt-subject')?.tagName === 'INPUT'
+        || document.getElementById('ws-subj')?.tagName === 'INPUT'
+      );
+      const valToApply = isSingleInput ? sel[0] : joined;
+      showToast(isSingleInput
+        ? `Applied #1 to ${targetDisplayLabel(_airTarget)} & copied all ${sel.length} lines to clipboard for rotation!`
+        : `Applied ${sel.length} lines to ${targetDisplayLabel(_airTarget)}`);
+      applyResultAndClose(valToApply, { tab: 'tab-ai-rephrase', variant: `ai-studio-${_airTier}`, isRfc2047: false, applyTarget: _airTarget, multiOptions: sel });
+    }
+
+    // ---- Saved Prompts Library ----
+    async function loadAirSavedPrompts(force) {
+      if (_airPromptsLoaded && !force) {
+        renderAirSavedPromptsUi();
+        return;
+      }
+      try {
+        const res = await _airApiReq('GET', '/prompts');
+        _airSavedPrompts = Array.isArray(res?.prompts) ? res.prompts : [];
+        _airPromptsLoaded = true;
+      } catch (_e) {
+        _airSavedPrompts = [];
+      }
+      renderAirSavedPromptsUi();
+    }
+
+    function renderAirSavedPromptsUi() {
+      const cntEl = document.getElementById('air-prompts-count');
+      if (cntEl) cntEl.textContent = String(_airSavedPrompts.length);
+
+      // Quick bar chips filtered for active target (pinned first, max 8)
+      const chipsEl = document.getElementById('air-saved-quick-chips');
+      if (chipsEl) {
+        const relevant = _airSavedPrompts.filter(p => p.target === _airTarget || p.target === 'all');
+        if (!relevant.length) {
+          chipsEl.innerHTML = `<span style="font-size:11.5px;color:#64748b;">No saved prompts for ${escHtml(targetDisplayLabel(_airTarget))} yet — type any prompt and click <b>💾 Save Prompt</b>.</span>`;
+        } else {
+          chipsEl.innerHTML = relevant.slice(0, 8).map(p => `
+            <span class="air-saved-chip" data-sp-load="${p.id}" title="${escHtml(p.prompt)}">
+              <span class="air-chip-title">${p.is_pinned ? '📌 ' : ''}${escHtml(p.title)}</span>
+              <span class="air-chip-run" data-sp-run="${p.id}" title="Run immediately">▶</span>
+            </span>
+          `).join('');
+          chipsEl.querySelectorAll('[data-sp-load]').forEach(chip => {
+            chip.addEventListener('click', (e) => {
+              const runBtn = e.target.closest('[data-sp-run]');
+              const pid = Number(chip.getAttribute('data-sp-load'));
+              const item = _airSavedPrompts.find(x => Number(x.id) === pid);
+              if (!item) return;
+              if (item.model_tier === 'fast' || item.model_tier === 'smart') setAirTier(item.model_tier);
+              const inp = document.getElementById('air-prompt-input');
+              if (inp) { inp.value = item.prompt; inp.focus(); }
+              if (runBtn) {
+                sendAirChatMessage(item.prompt, item.id);
+              } else {
+                showToast(`Loaded "${item.title}" — edit or click ✨ Send`);
+              }
+            });
+          });
+        }
+      }
+
+      // Full library grid inside drawer
+      const gridEl = document.getElementById('air-sp-grid');
+      if (!gridEl) return;
+      const q = (document.getElementById('air-sp-search')?.value || '').trim().toLowerCase();
+      const filt = document.getElementById('air-sp-filter')?.value || 'all_view';
+      const filtered = _airSavedPrompts.filter(p => {
+        if (filt !== 'all_view' && p.target !== filt) return false;
+        if (q && !(`${p.title} ${p.prompt}`.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      if (!filtered.length) {
+        gridEl.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:18px;color:#64748b;font-size:12px;">No saved prompts match your filter.</div>';
+        return;
+      }
+      const tgtBadge = (t) => t === 'body' ? '📧 Body' : (t === 'subject' ? '📝 Subject' : (t === 'from_name' ? '👤 FromName' : '🌐 All'));
+      gridEl.innerHTML = filtered.map(p => `
+        <div class="air-saved-item" data-sp-card="${p.id}">
+          <div class="air-saved-item-head">
+            <span class="air-saved-item-title" title="${escHtml(p.title)}">${p.is_pinned ? '📌 ' : ''}${escHtml(p.title)}</span>
+            <span class="air-badge" style="font-size:10px;">${tgtBadge(p.target)}</span>
+          </div>
+          <div class="air-saved-item-body">${escHtml(p.prompt)}</div>
+          <div class="air-row" style="justify-content:space-between;margin-top:auto;padding-top:4px;">
+            <span style="font-size:10.5px;color:#64748b;">${p.model_tier === 'fast' ? '⚡ Fast' : '🧠 Smart'} · used ${Number(p.use_count || 0)}×</span>
+            <div class="air-row" style="gap:4px;">
+              <button type="button" class="etm-apply-inline" style="padding:2px 8px;font-size:11px;" data-sp-card-run="${p.id}">▶ Run</button>
+              <button type="button" class="ec-btn-small" style="padding:2px 7px;font-size:11px;" data-sp-card-load="${p.id}">Load</button>
+              <button type="button" class="ec-btn-small" style="padding:2px 6px;font-size:11px;" data-sp-card-edit="${p.id}" title="Edit">✎</button>
+              <button type="button" class="ec-btn-small" style="padding:2px 6px;font-size:11px;color:#f87171;" data-sp-card-del="${p.id}" title="Delete">🗑</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      gridEl.querySelectorAll('[data-sp-card-run]').forEach(b => b.addEventListener('click', () => {
+        const item = _airSavedPrompts.find(x => Number(x.id) === Number(b.getAttribute('data-sp-card-run')));
+        if (!item) return;
+        if (item.target !== 'all' && item.target !== _airTarget) {
+          _airTarget = item.target;
+          window._etmSyncAir(false);
+        }
+        if (item.model_tier === 'fast' || item.model_tier === 'smart') setAirTier(item.model_tier);
+        const dr = document.getElementById('air-saved-drawer');
+        if (dr) dr.hidden = true;
+        const inp = document.getElementById('air-prompt-input');
+        if (inp) inp.value = item.prompt;
+        sendAirChatMessage(item.prompt, item.id);
+      }));
+      gridEl.querySelectorAll('[data-sp-card-load]').forEach(b => b.addEventListener('click', () => {
+        const item = _airSavedPrompts.find(x => Number(x.id) === Number(b.getAttribute('data-sp-card-load')));
+        if (!item) return;
+        if (item.target !== 'all' && item.target !== _airTarget) {
+          _airTarget = item.target;
+          window._etmSyncAir(false);
+        }
+        if (item.model_tier === 'fast' || item.model_tier === 'smart') setAirTier(item.model_tier);
+        const inp = document.getElementById('air-prompt-input');
+        if (inp) { inp.value = item.prompt; inp.focus(); }
+        const dr = document.getElementById('air-saved-drawer');
+        if (dr) dr.hidden = true;
+        showToast(`Loaded "${item.title}"`);
+      }));
+      gridEl.querySelectorAll('[data-sp-card-edit]').forEach(b => b.addEventListener('click', () => {
+        const item = _airSavedPrompts.find(x => Number(x.id) === Number(b.getAttribute('data-sp-card-edit')));
+        if (!item) return;
+        openSavedPromptForm(item);
+      }));
+      gridEl.querySelectorAll('[data-sp-card-del]').forEach(b => b.addEventListener('click', async () => {
+        const pid = Number(b.getAttribute('data-sp-card-del'));
+        const item = _airSavedPrompts.find(x => Number(x.id) === pid);
+        if (!item || !confirm(`Delete saved prompt "${item.title}"?`)) return;
+        try {
+          await _airApiReq('DELETE', `/prompts/${pid}`);
+          _airSavedPrompts = _airSavedPrompts.filter(x => Number(x.id) !== pid);
+          renderAirSavedPromptsUi();
+          showToast('Saved prompt deleted');
+        } catch (err) {
+          showToast('Delete failed: ' + (err.message || err));
+        }
+      }));
+    }
+
+    function openSavedPromptForm(item) {
+      const form = document.getElementById('air-sp-form');
+      if (!form) return;
+      form.hidden = false;
+      document.getElementById('air-sp-edit-id').value = item ? String(item.id) : '';
+      document.getElementById('air-sp-title').value = item ? String(item.title || '') : '';
+      document.getElementById('air-sp-target').value = item ? String(item.target || 'all') : _airTarget;
+      document.getElementById('air-sp-tier').value = item ? String(item.model_tier || 'smart') : _airTier;
+      document.getElementById('air-sp-pinned').checked = item ? Boolean(item.is_pinned) : true;
+      document.getElementById('air-sp-text').value = item ? String(item.prompt || '') : (document.getElementById('air-prompt-input')?.value || '');
+      document.getElementById('air-sp-title')?.focus();
+    }
+
+    function setAirTier(tier) {
+      _airTier = (tier === 'fast') ? 'fast' : 'smart';
+      try { localStorage.setItem('etm_air_tier', _airTier); } catch (_e) {}
+      _overlay.querySelectorAll('[data-air-tier]').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-air-tier') === _airTier);
+      });
+    }
+
+    function setAirEditScope(scope) {
+      _airEditScope = (scope === 'full_design' || scope === 'copy_only') ? scope : 'auto';
+      _overlay.querySelectorAll('[data-air-scope]').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-air-scope') === _airEditScope);
+      });
+    }
+
+    function loadAirInputFromSession(tgt, resetChat) {
       const raw = initialValForTarget(tgt) || '';
-      el.value = (tgt === 'body') ? raw : stripStyledFontsToPlain(decodeRfc2047(raw));
-      el.style.minHeight = (tgt === 'body') ? '150px' : '64px';
-      const lbl = document.getElementById('air-input-label');
-      if (lbl) lbl.textContent = `Source ${targetDisplayLabel(tgt)}`;
+      const clean = (tgt === 'body') ? raw : stripStyledFontsToPlain(decodeRfc2047(raw));
+      if (tgt === 'body') {
+        const srcEl = document.getElementById('air-input');
+        const outEl = document.getElementById('air-body-out');
+        if (srcEl) srcEl.value = clean;
+        if (resetChat || !_airLastHtml) {
+          _airLastHtml = clean;
+          if (outEl) outEl.value = clean;
+          _airChats.body.original = clean;
+          _airChats.body.revisions = clean ? [clean] : [];
+          _airChats.body.revIdx = clean ? 0 : -1;
+          if (resetChat) _airChats.body.history = [];
+        }
+        _airRefreshBodyPreview(_airLastHtml || clean);
+      } else {
+        const hdrEl = document.getElementById('air-hdr-input');
+        if (hdrEl) hdrEl.value = clean;
+        const lbl = document.getElementById('air-input-label');
+        if (lbl) lbl.textContent = `Current ${targetDisplayLabel(tgt)}`;
+        _airChats[tgt].original = clean;
+        if (resetChat) {
+          _airChats[tgt].history = [];
+          _airChats[tgt].options = [];
+          _airChats[tgt].checked = new Set();
+        }
+      }
       updateAirDetectedTags();
     }
 
-    function clearAirBodyResult() {
+    window._etmResetAirSession = function () {
+      _airChats.body = { history: [], revisions: [], revIdx: -1, original: '' };
+      _airChats.subject = { history: [], options: [], checked: new Set(), original: '' };
+      _airChats.from_name = { history: [], options: [], checked: new Set(), original: '' };
       _airLastHtml = '';
-      const outTa = document.getElementById('air-body-out');
-      if (outTa) outTa.value = '';
-      const fr = document.getElementById('air-body-preview');
-      if (fr) fr.srcdoc = '';
-      const editsBox = document.getElementById('air-edits-box');
-      if (editsBox) editsBox.innerHTML = '';
-    }
+      _airLastSelectedText = '';
+    };
 
     window._etmSyncAir = function syncAiRephraserUi(reloadInput) {
       _overlay.querySelectorAll('[data-air-target]').forEach(b => {
         b.classList.toggle('active', b.getAttribute('data-air-target') === _airTarget);
       });
-      _overlay.querySelectorAll('[data-air-mode]').forEach(b => {
-        b.classList.toggle('active', b.getAttribute('data-air-mode') === _airMode);
-      });
-      _overlay.querySelectorAll('[data-air-scope]').forEach(b => {
-        b.classList.toggle('active', b.getAttribute('data-air-scope') === _airScope);
-      });
+      setAirTier(_airTier);
+      setAirEditScope(_airEditScope);
       const scopeWrap = document.getElementById('air-scope-wrap');
       if (scopeWrap) scopeWrap.hidden = (_airTarget !== 'body');
-      if (reloadInput) loadAirInputFromSession(_airTarget);
-      else updateAirDetectedTags();
+      const rBody = document.getElementById('air-right-body');
+      const rHdr = document.getElementById('air-right-header');
+      if (rBody) rBody.style.display = (_airTarget === 'body') ? 'flex' : 'none';
+      if (rHdr) rHdr.hidden = (_airTarget === 'body');
+      if (rHdr) rHdr.style.display = (_airTarget === 'body') ? 'none' : 'flex';
+
+      const pInp = document.getElementById('air-prompt-input');
+      if (pInp) {
+        pInp.placeholder = _airTarget === 'body'
+          ? "Talk to AI like ChatGPT… e.g. 'Make this creative look like a Christmas promotion with a red & gold header, keep Swedish and all [tags]'"
+          : (_airTarget === 'subject'
+            ? "Talk to AI… e.g. 'Give me 10 Christmas Swedish subjects under 45 chars ending with [un_8]' or 'Make #2 shorter'"
+            : "Talk to AI… e.g. 'Give me 8 trustworthy friendly From Names matching this offer'");
+      }
+      if (reloadInput) {
+        loadAirInputFromSession(_airTarget, true);
+      } else {
+        updateAirDetectedTags();
+      }
+      _airRenderQuickChips();
+      _airRenderChatLog(false);
+      _airSyncUndoBtn();
+      if (_airTarget === 'body') {
+        _airRefreshBodyPreview(document.getElementById('air-body-out')?.value || _airLastHtml || document.getElementById('air-input')?.value || '');
+      } else {
+        _airRenderHeaderOptions();
+      }
+      loadAirSavedPrompts(false);
       syncFooterAndHeader();
     };
 
-    _overlay.querySelectorAll('[data-air-target]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        _airTarget = btn.getAttribute('data-air-target') || 'body';
-        _airLastSelectedText = '';
-        _airLastHtml = '';
-        const resCard = document.getElementById('air-results-card');
-        if (resCard) resCard.hidden = true;
-        window._etmSyncAir(true);
-      });
-    });
-
-    _overlay.querySelectorAll('[data-air-mode]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        _airMode = btn.getAttribute('data-air-mode') || 'convincing';
-        window._etmSyncAir(false);
-      });
-    });
-
-    document.getElementById('air-input')?.addEventListener('input', updateAirDetectedTags);
-    document.getElementById('air-reload-btn')?.addEventListener('click', () => {
-      loadAirInputFromSession(_airTarget);
-      showToast(`Reloaded ${targetDisplayLabel(_airTarget)} from Send Page`);
-    });
-
-    document.getElementById('air-body-out')?.addEventListener('input', (e) => {
-      _airLastHtml = e.target.value || '';
-      const fr = document.getElementById('air-body-preview');
-      if (fr) fr.srcdoc = _airLastHtml;
-      syncFooterAndHeader();
-    });
-
-    document.getElementById('air-copy-body')?.addEventListener('click', async (e) => {
-      const val = document.getElementById('air-body-out')?.value || _airLastHtml || '';
-      if (await copySafe(val)) {
-        flashButtonCopied(e.currentTarget);
-        showToast('Copied rephrased HTML');
-      }
-    });
-
-    document.getElementById('air-to-injector')?.addEventListener('click', () => {
-      const val = document.getElementById('air-body-out')?.value || _airLastHtml || '';
-      const ti = document.getElementById('ti-input');
-      if (ti && val) ti.value = val;
-      switchTab('tab-injector');
-      showToast('Loaded AI rephrased HTML into Tag Injector');
-    });
-
-    document.getElementById('air-apply-body')?.addEventListener('click', () => {
-      const val = document.getElementById('air-body-out')?.value || _airLastHtml || '';
-      if (!val) return;
-      applyResultAndClose(val, { tab: 'tab-ai-rephrase', variant: `ai-rephrase-${_airMode}`, isRfc2047: false, applyTarget: 'body' });
-    });
-
-    document.getElementById('air-run-btn')?.addEventListener('click', async () => {
+    async function sendAirChatMessage(promptOverride, promptId) {
       if (_airBusy) return;
-      const text = (document.getElementById('air-input')?.value || '').trim();
-      const customInstr = (document.getElementById('air-custom-instr')?.value || '').trim();
+      const inp = document.getElementById('air-prompt-input');
+      const message = String(promptOverride !== undefined ? promptOverride : (inp?.value || '')).trim();
       const statusEl = document.getElementById('air-status');
       const runBtn = document.getElementById('air-run-btn');
-      if (!text) {
-        if (statusEl) statusEl.textContent = 'Please enter or load text first.';
+      if (!message) {
+        if (statusEl) statusEl.textContent = 'Type a prompt first (or click a Saved Prompt / Quick Chip).';
+        inp?.focus();
         return;
       }
+
+      const ch = _airCurChat();
+      const curContent = _airCurrentSourceText();
+      const origContent = ch.original || curContent;
+      const historyForApi = (ch.history || []).slice(-10).map(h => ({ role: h.role, content: h.content }));
+
+      ch.history.push({ role: 'user', content: message });
+      if (inp && promptOverride === undefined) inp.value = '';
       _airBusy = true;
-      if (runBtn) { runBtn.disabled = true; runBtn.textContent = '⏳ Thinking with AI...'; }
-      if (statusEl) statusEl.textContent = 'Generating rephrased copy via OmniRoute AI...';
+      if (runBtn) { runBtn.disabled = true; runBtn.textContent = '⏳ Thinking…'; }
+      if (statusEl) statusEl.textContent = _airTier === 'fast' ? 'Fast AI working…' : 'Smart Pro AI crafting…';
+      _airRenderChatLog(true);
+
       try {
         const ctx = _session?.context || {};
-        const _rephraseUrl = (window.ETM_REPHRASE_URL || '/api/jm/ai/rephrase');
         const payload = {
           target: _airTarget,
-          text,
-          mode: _airMode,
-          style_scope: _airScope,
-          custom_instruction: customInstr,
+          message,
+          current_content: curContent,
+          original_content: origContent,
+          history: historyForApi,
+          model_tier: _airTier,
+          edit_scope: _airEditScope,
+          prompt_id: promptId || null,
           context: {
-            subject: ctx.subject || '',
+            subject: ctx.subject || document.getElementById('air-hdr-input')?.value || '',
             from_name: ctx.fromName || '',
+            body: (_airTarget === 'body') ? '' : (ctx.body || document.getElementById('air-input')?.value || ''),
           },
         };
-        let data; /* PULSE_CSRF_RESILIENT */
-        const _pulseApi = (window.API && typeof window.API.post === 'function')
-          ? window.API
-          : (typeof API !== 'undefined' && API && typeof API.post === 'function' ? API : null);
-        if (_pulseApi) {
-          data = await _pulseApi.post(_rephraseUrl, payload);
-        } else {
-          const _hdrs = { 'Content-Type': 'application/json' };
-          if (_rephraseUrl.startsWith('/api/ai')) {
-            try {
-              const mr = await fetch('/api/auth/me', { credentials: 'same-origin' });
-              const md = mr.ok ? await mr.json().catch(() => null) : null;
-              if (md && md.csrf_token) _hdrs['X-CSRF-Token'] = String(md.csrf_token);
-            } catch (_e) {}
-          }
-          const resp = await fetch(_rephraseUrl, {
-            method: 'POST',
-            headers: _hdrs,
-            credentials: 'same-origin',
-            body: JSON.stringify(payload),
-          });
-          data = await resp.json().catch(() => ({}));
-          if (!resp.ok || !data.ok) {
-            throw new Error(data.error || `HTTP ${resp.status}`);
-          }
+        const data = await _airApiReq('POST', '/studio-chat', payload);
+        if (promptId) {
+          const sp = _airSavedPrompts.find(x => Number(x.id) === Number(promptId));
+          if (sp) sp.use_count = Number(sp.use_count || 0) + 1;
+          renderAirSavedPromptsUi();
         }
-        if (!data || !data.ok) {
-          throw new Error((data && data.error) || 'AI Rephraser failed');
-        }
-        const resCard = document.getElementById('air-results-card');
-        const advBox = document.getElementById('air-advice-box');
-        const hdrBox = document.getElementById('air-header-results');
-        const bodyBox = document.getElementById('air-body-results');
-        if (resCard) resCard.hidden = false;
-        if (advBox) {
-          if (data.advice) {
-            advBox.hidden = false;
-            advBox.innerHTML = `<strong>💡 AI Copywriting Note (${escHtml(data.model || 'AI')}):</strong> ${escHtml(data.advice)}`;
-          } else {
-            advBox.hidden = true;
-          }
-        }
+
         if (_airTarget === 'body') {
-          if (hdrBox) hdrBox.hidden = true;
-          if (bodyBox) bodyBox.hidden = false;
-          _airLastHtml = data.rephrased_html || '';
-          const outTa = document.getElementById('air-body-out');
-          if (outTa) outTa.value = _airLastHtml;
-          const fr = document.getElementById('air-body-preview');
-          if (fr) fr.srcdoc = _airLastHtml;
-          const editsBox = document.getElementById('air-edits-box');
-          if (editsBox) {
-            const bullets = (data.edits_summary || []).map(x => `<li>${escHtml(x)}</li>`).join('');
-            const ctas = (data.alt_ctas || []).map(x => `<span class="air-badge" style="margin:2px 4px 2px 0;">CTA: ${escHtml(x)}</span>`).join('');
-            const missWarn = (data.missing_tags && data.missing_tags.length)
-              ? `<div style="margin-top:6px;color:#fbbf24;">⚠️ Check missing tag(s): ${data.missing_tags.map(escHtml).join(', ')}</div>`
-              : `<div style="margin-top:6px;color:#34d399;">✓ All app tags preserved (${(data.preserved_tags || []).length})</div>`;
-            const cleanNote = (data.cleaned_hidden_spans > 0) ? `<div style="margin-bottom:6px;color:#38bdf8;">🧹 Auto-cleaned ${data.cleaned_hidden_spans} hidden Tag-Injector span(s) for fast AI rephrasing (click ⚡ → Tag Injector after to re-inject).</div>` : '';
-            const scopeLbl = (data.style_scope === 'redesign') ? '🎨 Full Redesign + Copy Rewrite' : (data.slots_total ? `✍️ Rewrote ${data.slots_rewritten || 0}/${data.slots_total} text blocks` : '✍️ Copy Rewritten');
-            const freshBit = (typeof data.freshness_pct === 'number') ? ` · <strong>${data.freshness_pct}% fresh wording</strong>` : '';
-            const statsBar = `<div style="margin-bottom:8px;padding:6px 10px;border-radius:7px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#a7f3d0;font-size:12px;">✓ ${scopeLbl}${freshBit}</div>`;
-            editsBox.innerHTML = statsBar + cleanNote + (bullets ? `<ul style="margin:0 0 8px 18px;padding:0;">${bullets}</ul>` : '') + (ctas ? `<div>${ctas}</div>` : '') + missWarn;
+          const newHtml = String(data.html || '').trim();
+          if (newHtml) {
+            if (_airChats.body.revIdx < _airChats.body.revisions.length - 1) {
+              _airChats.body.revisions = _airChats.body.revisions.slice(0, _airChats.body.revIdx + 1);
+            }
+            _airChats.body.revisions.push(newHtml);
+            _airChats.body.revIdx = _airChats.body.revisions.length - 1;
+            _airLastHtml = newHtml;
+            const outTa = document.getElementById('air-body-out');
+            if (outTa) outTa.value = newHtml;
+            _airRefreshBodyPreview(newHtml);
+            if (_airBodyView === 'source') setAirBodyView('preview');
           }
+          ch.history.push({
+            role: 'assistant',
+            content: data.reply || 'Updated your creative.',
+            changes: data.changes || [],
+            model: data.model || '',
+            revIdx: _airChats.body.revIdx,
+          });
+          updateAirDetectedTags(data.missing_tags || []);
+          _airSyncUndoBtn();
         } else {
-          if (bodyBox) bodyBox.hidden = true;
-          if (hdrBox) hdrBox.hidden = false;
-          const sugs = data.suggestions || [];
-          const listEl = document.getElementById('air-sug-list');
-          _airLastSelectedText = sugs[0]?.text || '';
-          if (listEl) {
-            listEl.innerHTML = sugs.map((s, idx) => `
-              <div class="air-sug-card ${idx === 0 ? 'selected' : ''}" data-air-idx="${idx}">
-                <div class="air-row" style="justify-content:space-between;">
-                  <span class="air-badge">${escHtml(s.angle || _airMode)}</span>
-                  <div class="air-row">
-                    <button type="button" class="ec-btn-small" data-air-copy="${idx}">Copy</button>
-                    <button type="button" class="ec-btn-small" data-air-toconv="${idx}">📝 → Converter</button>
-                    <button type="button" class="etm-apply-inline" data-air-apply="${idx}">✓ Apply</button>
-                  </div>
-                </div>
-                <div class="air-sug-text">${escHtml(s.text)}</div>
-                ${s.why ? `<div class="air-sug-why">${escHtml(s.why)}</div>` : ''}
-              </div>
-            `).join('');
-            listEl.querySelectorAll('.air-sug-card').forEach(card => {
-              card.addEventListener('click', (e) => {
-                if (e.target.closest('button')) return;
-                const i = Number(card.getAttribute('data-air-idx') || 0);
-                _airLastSelectedText = sugs[i]?.text || '';
-                listEl.querySelectorAll('.air-sug-card').forEach(c => c.classList.toggle('selected', c === card));
-                syncFooterAndHeader();
-              });
-            });
-            listEl.querySelectorAll('[data-air-copy]').forEach(btn => {
-              btn.addEventListener('click', async () => {
-                const i = Number(btn.getAttribute('data-air-copy') || 0);
-                if (await copySafe(sugs[i]?.text || '')) { flashButtonCopied(btn); showToast('Copied suggestion'); }
-              });
-            });
-            listEl.querySelectorAll('[data-air-toconv]').forEach(btn => {
-              btn.addEventListener('click', () => {
-                const i = Number(btn.getAttribute('data-air-toconv') || 0);
-                const val = sugs[i]?.text || '';
-                _headerTarget = (_airTarget === 'from_name') ? 'from_name' : 'subject';
-                const ecIn = document.getElementById('ec-input');
-                if (ecIn) ecIn.value = val;
-                switchTab('tab-converter');
-                showToast('Loaded into Tag-Safe Subject Converter');
-              });
-            });
-            listEl.querySelectorAll('[data-air-apply]').forEach(btn => {
-              btn.addEventListener('click', () => {
-                const i = Number(btn.getAttribute('data-air-apply') || 0);
-                const val = sugs[i]?.text || '';
-                if (!val) return;
-                applyResultAndClose(val, { tab: 'tab-ai-rephrase', variant: `ai-rephrase-${_airMode}`, isRfc2047: false, applyTarget: _airTarget });
-              });
-            });
-          }
+          const opts = Array.isArray(data.options) ? data.options : [];
+          ch.options = opts;
+          ch.checked = new Set(opts.length ? [0] : []);
+          const numberedSummary = opts.slice(0, 12).map((o, i) => `#${i + 1}: ${o.text}`).join('\n');
+          ch.history.push({
+            role: 'assistant',
+            content: (data.reply || `Generated ${opts.length} options.`) + (numberedSummary ? `\n${numberedSummary}` : ''),
+            model: data.model || '',
+          });
+          _airRenderHeaderOptions();
         }
-        if (statusEl) statusEl.textContent = `Done (${data.model || 'AI'})`;
+        _airRenderChatLog(false);
+        if (statusEl) statusEl.textContent = `✓ Done (${data.model || _airTier})`;
         syncFooterAndHeader();
       } catch (err) {
+        ch.history.push({ role: 'assistant', content: `⚠️ Error: ${err.message || err}` });
+        _airRenderChatLog(false);
         if (statusEl) statusEl.innerHTML = `<span style="color:#f87171;">Error: ${escHtml(err.message || err)}</span>`;
       } finally {
         _airBusy = false;
-        if (runBtn) { runBtn.disabled = false; runBtn.textContent = '✨ Rephrase with AI'; }
+        if (runBtn) { runBtn.disabled = false; runBtn.textContent = '✨ Send to AI'; }
+      }
+    }
+
+    // Bind Target / Tier / Scope / View tabs
+    _overlay.querySelectorAll('[data-air-target]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextT = btn.getAttribute('data-air-target') || 'body';
+        if (nextT === _airTarget) return;
+        _airTarget = nextT;
+        const needInit = !_airChats[_airTarget].original && _airChats[_airTarget].history.length === 0;
+        window._etmSyncAir(needInit);
+      });
+    });
+    _overlay.querySelectorAll('[data-air-tier]').forEach(btn => {
+      btn.addEventListener('click', () => setAirTier(btn.getAttribute('data-air-tier')));
+    });
+    _overlay.querySelectorAll('[data-air-scope]').forEach(btn => {
+      btn.addEventListener('click', () => setAirEditScope(btn.getAttribute('data-air-scope')));
+    });
+    _overlay.querySelectorAll('[data-air-bview]').forEach(btn => {
+      btn.addEventListener('click', () => setAirBodyView(btn.getAttribute('data-air-bview')));
+    });
+
+    // Reload, Undo, Reset Chat
+    document.getElementById('air-reload-btn')?.addEventListener('click', () => {
+      loadAirInputFromSession(_airTarget, true);
+      _airRenderChatLog(false);
+      if (_airTarget !== 'body') _airRenderHeaderOptions();
+      _airSyncUndoBtn();
+      syncFooterAndHeader();
+      showToast(`Reloaded ${targetDisplayLabel(_airTarget)} from Send Page`);
+    });
+    document.getElementById('air-undo-btn')?.addEventListener('click', () => {
+      if (_airTarget !== 'body' || _airChats.body.revIdx <= 0) return;
+      _airChats.body.revIdx -= 1;
+      const prev = _airChats.body.revisions[_airChats.body.revIdx] || '';
+      _airLastHtml = prev;
+      const outTa = document.getElementById('air-body-out');
+      if (outTa) outTa.value = prev;
+      _airRefreshBodyPreview(prev);
+      _airSyncUndoBtn();
+      updateAirDetectedTags();
+      syncFooterAndHeader();
+      showToast(`Undid to creative v${_airChats.body.revIdx + 1}`);
+    });
+    document.getElementById('air-reset-chat-btn')?.addEventListener('click', () => {
+      loadAirInputFromSession(_airTarget, true);
+      _airRenderChatLog(false);
+      if (_airTarget !== 'body') _airRenderHeaderOptions();
+      _airSyncUndoBtn();
+      syncFooterAndHeader();
+      showToast('Chat reset to original');
+    });
+
+    // Prompt input & Send
+    document.getElementById('air-run-btn')?.addEventListener('click', () => sendAirChatMessage());
+    document.getElementById('air-prompt-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendAirChatMessage();
+      }
+    });
+
+    // Live sync when editing Body Source / Body Code / Header Input manually
+    document.getElementById('air-input')?.addEventListener('input', (e) => {
+      const val = e.target.value || '';
+      _airChats.body.original = val;
+      if (_airChats.body.history.length === 0) {
+        _airLastHtml = val;
+        const outTa = document.getElementById('air-body-out');
+        if (outTa) outTa.value = val;
+        _airRefreshBodyPreview(val);
+      }
+      updateAirDetectedTags();
+      syncFooterAndHeader();
+    });
+    document.getElementById('air-body-out')?.addEventListener('input', (e) => {
+      _airLastHtml = e.target.value || '';
+      _airRefreshBodyPreview(_airLastHtml);
+      updateAirDetectedTags();
+      syncFooterAndHeader();
+    });
+    document.getElementById('air-hdr-input')?.addEventListener('input', () => {
+      updateAirDetectedTags();
+      syncFooterAndHeader();
+    });
+
+    // Body output actions
+    document.getElementById('air-copy-body')?.addEventListener('click', async (e) => {
+      const val = document.getElementById('air-body-out')?.value || _airLastHtml || document.getElementById('air-input')?.value || '';
+      if (await copySafe(val)) { flashButtonCopied(e.currentTarget); showToast('Copied HTML'); }
+    });
+    document.getElementById('air-to-injector')?.addEventListener('click', () => {
+      const val = document.getElementById('air-body-out')?.value || _airLastHtml || document.getElementById('air-input')?.value || '';
+      const ti = document.getElementById('ti-input');
+      if (ti && val) ti.value = val;
+      switchTab('tab-injector');
+      showToast('Loaded AI HTML into Tag Injector');
+    });
+    document.getElementById('air-apply-body')?.addEventListener('click', () => {
+      const val = document.getElementById('air-body-out')?.value || _airLastHtml || document.getElementById('air-input')?.value || '';
+      if (!val) return;
+      applyResultAndClose(val, { tab: 'tab-ai-rephrase', variant: `ai-studio-${_airTier}`, isRfc2047: false, applyTarget: 'body' });
+    });
+
+    // Subject / FromName multi-option bar actions
+    document.getElementById('air-opt-sel-all')?.addEventListener('click', () => {
+      const ch = _airChats[_airTarget];
+      if (!ch || !ch.options) return;
+      ch.checked = new Set(ch.options.map((_, i) => i));
+      _airRenderHeaderOptions();
+    });
+    document.getElementById('air-opt-sel-none')?.addEventListener('click', () => {
+      const ch = _airChats[_airTarget];
+      if (!ch) return;
+      ch.checked = new Set();
+      _airRenderHeaderOptions();
+    });
+    document.getElementById('air-opt-copy-sel')?.addEventListener('click', async (e) => {
+      const sel = _airSelectedOptionsList();
+      if (!sel.length) return;
+      if (await copySafe(sel.join('\n'))) {
+        flashButtonCopied(e.currentTarget);
+        showToast(`Copied ${sel.length} option(s) to clipboard`);
+      }
+    });
+    document.getElementById('air-opt-apply-sel')?.addEventListener('click', () => _airApplySelectedHeaderOptions());
+
+    // Quick inline Save Current Prompt
+    document.getElementById('air-save-current-btn')?.addEventListener('click', () => {
+      const prText = (document.getElementById('air-prompt-input')?.value || '').trim();
+      const box = document.getElementById('air-save-inline');
+      if (!prText) {
+        // Open full drawer new prompt form instead
+        const dr = document.getElementById('air-saved-drawer');
+        if (dr) dr.hidden = false;
+        openSavedPromptForm(null);
+        return;
+      }
+      if (box) {
+        box.hidden = false;
+        const tInp = document.getElementById('air-quick-save-title');
+        if (tInp) {
+          tInp.value = prText.slice(0, 48) + (prText.length > 48 ? '…' : '');
+          tInp.focus();
+          tInp.select();
+        }
+      }
+    });
+    document.getElementById('air-quick-save-cancel')?.addEventListener('click', () => {
+      const box = document.getElementById('air-save-inline');
+      if (box) box.hidden = true;
+    });
+    document.getElementById('air-quick-save-go')?.addEventListener('click', async () => {
+      const prText = (document.getElementById('air-prompt-input')?.value || '').trim();
+      const title = (document.getElementById('air-quick-save-title')?.value || '').trim();
+      const pinned = Boolean(document.getElementById('air-quick-save-pin')?.checked);
+      if (!prText) return;
+      try {
+        const res = await _airApiReq('POST', '/prompts', {
+          title: title || prText.slice(0, 50),
+          prompt: prText,
+          target: _airTarget,
+          model_tier: _airTier,
+          is_pinned: pinned,
+        });
+        if (res && res.prompt) {
+          _airSavedPrompts.unshift(res.prompt);
+          renderAirSavedPromptsUi();
+        }
+        const box = document.getElementById('air-save-inline');
+        if (box) box.hidden = true;
+        showToast('Saved prompt to shared library!');
+      } catch (err) {
+        showToast('Save failed: ' + (err.message || err));
+      }
+    });
+
+    // Saved Prompts Library Drawer controls
+    document.getElementById('air-prompts-toggle')?.addEventListener('click', () => {
+      const dr = document.getElementById('air-saved-drawer');
+      if (!dr) return;
+      dr.hidden = !dr.hidden;
+      if (!dr.hidden) loadAirSavedPrompts(true);
+    });
+    document.getElementById('air-open-new-prompt')?.addEventListener('click', () => {
+      const dr = document.getElementById('air-saved-drawer');
+      if (dr) dr.hidden = false;
+      loadAirSavedPrompts(false);
+      openSavedPromptForm(null);
+    });
+    document.getElementById('air-sp-close-btn')?.addEventListener('click', () => {
+      const dr = document.getElementById('air-saved-drawer');
+      if (dr) dr.hidden = true;
+    });
+    document.getElementById('air-sp-add-btn')?.addEventListener('click', () => openSavedPromptForm(null));
+    document.getElementById('air-sp-cancel-form')?.addEventListener('click', () => {
+      const f = document.getElementById('air-sp-form');
+      if (f) f.hidden = true;
+    });
+    document.getElementById('air-sp-search')?.addEventListener('input', () => renderAirSavedPromptsUi());
+    document.getElementById('air-sp-filter')?.addEventListener('change', () => renderAirSavedPromptsUi());
+    document.getElementById('air-sp-save-form')?.addEventListener('click', async () => {
+      const editId = document.getElementById('air-sp-edit-id')?.value || '';
+      const payload = {
+        title: (document.getElementById('air-sp-title')?.value || '').trim(),
+        target: document.getElementById('air-sp-target')?.value || 'all',
+        model_tier: document.getElementById('air-sp-tier')?.value || 'smart',
+        is_pinned: Boolean(document.getElementById('air-sp-pinned')?.checked),
+        prompt: (document.getElementById('air-sp-text')?.value || '').trim(),
+      };
+      if (!payload.prompt) { showToast('Prompt text is required'); return; }
+      try {
+        if (editId) {
+          const res = await _airApiReq('PUT', `/prompts/${Number(editId)}`, payload);
+          if (res && res.prompt) {
+            const idx = _airSavedPrompts.findIndex(x => Number(x.id) === Number(editId));
+            if (idx !== -1) _airSavedPrompts[idx] = res.prompt;
+          }
+          showToast('Prompt updated!');
+        } else {
+          const res = await _airApiReq('POST', '/prompts', payload);
+          if (res && res.prompt) _airSavedPrompts.unshift(res.prompt);
+          showToast('Prompt saved!');
+        }
+        const f = document.getElementById('air-sp-form');
+        if (f) f.hidden = true;
+        renderAirSavedPromptsUi();
+      } catch (err) {
+        showToast('Save failed: ' + (err.message || err));
       }
     });
 
@@ -2264,6 +2996,7 @@
         if (_activeTab === 'tab-injector') runTagInjector();
         else if (_activeTab === 'tab-converter') runSubjectConvert();
         else if (_activeTab === 'tab-entities') runHomoglyphMixer();
+        else if (_activeTab === 'tab-ai-rephrase') document.getElementById('air-run-btn')?.click();
       }
     });
   }
@@ -2296,7 +3029,8 @@
       _airLastSelectedText = '';
       const _airOut = document.getElementById('air-body-out'); if (_airOut) _airOut.value = '';
       const _airFr = document.getElementById('air-body-preview'); if (_airFr) _airFr.srcdoc = '';
-      const _airRes = document.getElementById('air-results-card'); if (_airRes) _airRes.hidden = true;
+      const _airDr = document.getElementById('air-saved-drawer'); if (_airDr) _airDr.hidden = true;
+      if (typeof window._etmResetAirSession === 'function') window._etmResetAirSession();
       if (typeof window._etmSyncAir === 'function') window._etmSyncAir(true);
       _selectedEcId = 'ec-qpMix';
 
